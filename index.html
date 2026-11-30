@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>拍摄单据</title></head><body>
+<div id="receipt-demo" class="viz-dotted-background">
+<style>
+body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
+#receipt-demo img{display:block;max-width:100%;max-height:680px;margin:8px auto;object-fit:contain}
+#receipt-demo [type=file]{display:block;width:100%;margin-top:5px}
+@media print{
+  body{background:white;color:black;color-scheme:light}
+  #receipt-demo{color-scheme:light;padding:0}
+  #receipt-demo .phone{max-width:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
+  #receipt-demo header,#receipt-demo button,#receipt-demo [data-screen=pdf] > .row,#receipt-demo [data-claim-title-field],#receipt-demo [data-claim-date-field],#receipt-demo [data-project-field]{display:none}
+  #receipt-demo .attachment-page{break-before:page;break-inside:avoid;border:0;padding:0}
+  #receipt-demo .attachment-grid img{width:100%;height:96mm;object-fit:contain}
+  #receipt-demo .attachment-page.single-row img{height:145mm}
+  #receipt-demo figure{break-inside:avoid}
+}
+
+#receipt-demo{color-scheme:light dark;--ink:light-dark(#192e29,#e8f5ec);--soft:light-dark(#536863,#aabfb5);--paper:light-dark(#fffef9,#172621);--line:light-dark(#dbe5db,#3b5349);--tint:light-dark(#edf5eb,#233b31);--green:light-dark(#195b46,#a7e2c5);--on-green:light-dark(#fff,#112a20);padding:18px 8px;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+#receipt-demo *{box-sizing:border-box}#receipt-demo [hidden]{display:none!important}
+#receipt-demo .phone{max-width:386px;margin:auto;border:1px solid var(--line);background:var(--paper);border-radius:22px;overflow:hidden;box-shadow:0 12px 36px #0002}
+#receipt-demo header,#receipt-demo section{padding:18px}
+#receipt-demo header{border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+#receipt-demo h2,#receipt-demo h3,#receipt-demo p{margin:0}#receipt-demo h2{font-size:24px}#receipt-demo h3{font-size:17px}
+#receipt-demo small,#receipt-demo .soft{color:var(--soft)}#receipt-demo button,#receipt-demo input,#receipt-demo select{font:inherit}
+#receipt-demo button{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 11px;min-height:42px}
+#receipt-demo button.main{background:var(--green);color:var(--on-green);border-color:transparent;font-weight:650}
+#receipt-demo button:disabled{opacity:.5}#receipt-demo .wide{width:100%}
+#receipt-demo .stack{display:grid;gap:12px}#receipt-demo .row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+#receipt-demo .receipt-group + .receipt-group{margin-top:12px}
+#receipt-demo .group-title{background:var(--tint);border-radius:9px;padding:6px 10px;min-height:44px}
+#receipt-demo .group-title label{display:flex;align-items:center;gap:7px;min-height:44px;overflow-wrap:anywhere}
+#receipt-demo .group-title small{white-space:nowrap}
+#receipt-demo .receipt-row{padding:9px 0;border-bottom:1px solid var(--line)}
+#receipt-demo .receipt-row label{display:flex;align-items:center;gap:9px;flex:1;min-height:44px}
+#receipt-demo input[type=checkbox]{accent-color:var(--green);width:18px;height:18px}
+#receipt-demo .summary,#receipt-demo .photo{background:var(--tint);padding:13px;border-radius:12px}
+#receipt-demo .photo{text-align:center}
+#receipt-demo .field{display:grid;gap:4px;min-width:0}
+#receipt-demo .field input,#receipt-demo select{width:100%;min-width:0;min-height:42px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px}
+#receipt-demo [data-claim-title]{overflow-wrap:anywhere}
+#receipt-demo .paper{display:grid;gap:10px;border:1px solid var(--line);border-radius:10px;padding:13px}
+#receipt-demo .attachment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#receipt-demo .attachment-grid img{width:100%;aspect-ratio:3/4;object-fit:contain}
+#receipt-demo .stub{font:13px/1.55 ui-monospace,monospace;text-align:center;background:var(--tint);margin:0;padding:10px;border-radius:5px}
+#receipt-demo [data-status]:empty{display:none}
+</style>
+<div class="phone">
+<header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><small data-text="本机试用">本机试用</small><button type="button" data-language lang="en">English</button></div></header>
+<section data-screen="list" class="stack">
+<div class="row"><h2 data-text="我的单据">我的单据</h2><button type="button" class="main cursor-interaction" data-add data-text="＋ 新增单据">＋ 新增单据</button></div>
+<div class="row" data-draft-actions hidden>
+<button type="button" data-resume data-text="继续填写草稿">继续填写草稿</button>
+<button type="button" data-discard data-text="删除草稿">删除草稿</button>
+</div>
+<p class="soft" data-text="勾选这次要交的单据">勾选这次要交的单据</p>
+<div data-list></div>
+<div class="summary stack" aria-live="polite"><div data-subtotals></div><div class="row"><span data-count></span><strong data-total></strong></div></div>
+<button type="button" class="main wide cursor-interaction" data-preview data-text="预览报销 PDF">预览报销 PDF</button>
+<p data-status role="status"></p>
+</section>
+<section data-screen="form" class="stack" hidden>
+<div class="row"><h2 data-form-title>新增单据</h2><button type="button" class="cursor-interaction" data-back data-text="返回">返回</button></div>
+<p data-queue class="soft" aria-live="polite" hidden></p>
+<form class="stack">
+<div class="photo stack"><span data-photo-label>收据照片</span><label><span data-text="拍照">拍照</span> <input type="file" accept="image/*" capture="environment" data-camera></label>
+<label><span data-text="上传照片（可多选）">上传照片（可多选）</span> <input type="file" accept="image/*" multiple data-upload></label>
+<img data-image hidden alt="单据照片预览"></div>
+<label class="field"><span data-text="金额（RM）">金额（RM）</span><input name="amount" type="number" inputmode="decimal" required step="0.01" min="0.01" placeholder="0.00"></label>
+<label class="field"><span data-text="单据类型">单据类型</span><select name="category" required></select></label>
+<label class="field" data-new-category hidden><span data-text="新类型名称">新类型名称</span><input name="newCategory" maxlength="24" placeholder="例如停车费"></label>
+<label class="field"><span data-text="单据日期">单据日期</span><input name="date" type="date" required></label>
+<p data-autosave class="soft" role="status" hidden></p>
+<p data-error role="alert" hidden>请选择一张单据照片。</p>
+<button type="submit" class="main wide cursor-interaction">保存单据</button>
+</form>
+</section>
+<section data-screen="pdf" class="stack" hidden>
+<div class="row"><h2 data-text="报销预览">报销预览</h2><button type="button" class="cursor-interaction" data-back data-text="返回">返回</button></div>
+<label class="field" data-project-field><span data-text="项目名称（选填）">项目名称（选填）</span><input type="text" maxlength="80" data-project-input></label>
+<label class="field" data-claim-title-field><span data-text="报销标题">报销标题</span><input type="text" maxlength="100" data-claim-title-input></label>
+<label class="field" data-claim-date-field><span data-text="提交日期">提交日期</span><input type="date" data-claim-date-input></label>
+<div class="paper"><h3 data-claim-title>费用报销</h3><div class="row"><span data-text="提交日期">提交日期</span><span data-claim-date></span></div><div data-pdf-lines class="stack"></div><div class="row"><strong data-text="报销总额">报销总额</strong><strong data-pdf-total></strong></div></div>
+<div data-pdf-photos class="stack"></div>
+<button type="button" class="main wide" data-print data-text="打印／存为 PDF">打印／存为 PDF</button>
+</section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('receipt-demo');
+  const get = selector => root.querySelector(selector);
+  const english = {
+  "拍摄单据": "Shoot Receipts",
+  "本机试用": "Local trial",
+  "我的单据": "My receipts",
+  "＋ 新增单据": "+ Add receipt",
+  "继续填写草稿": "Continue draft",
+  "删除草稿": "Delete draft",
+  "勾选这次要交的单据": "Select receipts for this claim.",
+  "预览报销 PDF": "Preview claim PDF",
+  "返回": "Back",
+  "拍照": "Take a photo",
+  "上传照片（可多选）": "Upload photos (multiple allowed)",
+  "更换当前照片": "Replace current photo",
+  "金额（RM）": "Amount (RM)",
+  "单据类型": "Receipt type",
+  "新类型名称": "New type name",
+  "单据日期": "Receipt date",
+  "报销预览": "Claim preview",
+  "费用报销": "Expense Claim",
+  "项目名称（选填）": "Project name (optional)",
+  "{0} – 费用报销": "{0} – Expense Claim",
+  "报销标题": "Claim title",
+  "提交日期": "Submission date",
+  "报销总额": "Claim total",
+  "附件 · 单据照片": "Attachments · Receipt photos",
+  "打印／存为 PDF": "Print / Save as PDF",
+  "单据照片预览": "Receipt photo preview",
+  "例如停车费": "e.g. Parking",
+  "收据照片": "Receipt photo",
+  "新增单据": "Add receipt",
+  "修改单据": "Edit receipt",
+  "选择单据类型": "Select receipt type",
+  "＋ 新增单据类型": "+ Add receipt type",
+  "交通": "Transport",
+  "餐饮": "Meals",
+  "器材": "Equipment",
+  "电话费": "Phone bills",
+  "其他": "Other",
+  "已选 {0} 张 · 总额": "Selected: {0} · Total",
+  "{0} 张": "{0} receipt{1}",
+  "{0}小计": "{0} subtotal",
+  "选择全部{0}单据": "Select all {0} receipts",
+  "选择 {0} {1}": "Select {0} receipt for {1}",
+  "修改{0}单据": "Edit {0} receipt",
+  "修改": "Edit",
+  "删除 {0} {1}": "Delete {0} receipt for {1}",
+  "删除": "Delete",
+  "第 {0} 张／共 {1} 张": "Receipt {0} of {1}",
+  "保存并下一张": "Save and next",
+  "保存单据": "Save receipt",
+  "删除这份未完成的草稿？": "Delete this unfinished draft?",
+  "草稿未能删除，请重试。": "Could not delete the draft. Try again.",
+  "删除这张 {0} 单据（{1}）？": "Delete this {0} receipt for {1}?",
+  "单据已删除": "Receipt deleted",
+  "单据未能删除，请重试。": "Could not delete the receipt. Try again.",
+  "正在自动保存草稿…": "Saving draft…",
+  "草稿已自动保存": "Draft saved automatically",
+  "草稿未能保存，请重试或完成本张单据。": "Could not save the draft. Try again or finish this receipt.",
+  "照片读取失败，请重新选择。": "Could not open the photo. Select it again.",
+  "请先选择照片，等预览显示后再保存。": "Choose a photo and wait for the preview before saving.",
+  "请输入有效的单据类型名称。": "Enter a valid receipt type name.",
+  "已保存 {0} 张单据": "Saved {0} receipts",
+  "单据已保存": "Receipt saved",
+  "无法保存单据。请检查浏览器是否允许本机储存。": "Could not save the receipt. Check that local storage is allowed in your browser.",
+  "附件 {0}": "Attachment {0}",
+  "电话费附件": "Phone bill",
+  "此浏览器无法读取本机单据储存。": "This browser cannot access local receipt storage."
+};
+  let language = 'zh-Hans';
+  try { if (localStorage.getItem('receipt-language') === 'en') language = 'en'; } catch {}
+  const t = (key, ...args) => (language === 'en' ? english[key] ?? key : key)
+    .replace(/\{(\d+)\}/g, (_, index) => args[Number(index)] ?? '');
+  const messages = new Map();
+  function setMessage(node, key, ...args) {
+    messages.set(node, {key, args});
+    node.textContent = t(key, ...args);
+  }
+  const money = cents => 'RM ' + (cents / 100).toFixed(2);
+  let records = [];
+  const db = new Promise((resolve, reject) => {
+    const request = indexedDB.open('shoot-receipts', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('receipts', {keyPath: 'id'});
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const draftKey = "receipt-draft";
+  async function writeRecords(action) {
+    const database = await db;
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction('receipts', 'readwrite');
+      action(transaction.objectStore('receipts'));
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+  async function loadRecords() {
+    const database = await db;
+    return new Promise((resolve, reject) => {
+      const request = database.transaction('receipts').objectStore('receipts').getAll();
+      request.onsuccess = () => resolve(request.result.reverse());
+      request.onerror = () => reject(request.error);
+    });
+  }
+  const form = get('form');
+  let editing = null;
+  let photo = "";
+  let photoReader;
+  let batch = [];
+  let batchIndex = 0;
+  let activeFile = null;
+  let draft = null;
+  let submitting = false;
+  const show = name => root.querySelectorAll('[data-screen]').forEach(panel => {
+    panel.hidden = panel.dataset.screen !== name;
+  });
+  const selected = () => records.filter(record => record.selected);
+  const sum = items => items.reduce((total, item) => total + item.cents, 0);
+  const defaultCategories = ['交通', '餐饮', '器材', '电话费', '其他'];
+  const categoryLabel = category => defaultCategories.includes(category) ? t(category) : category;
+  const newCategoryOption = '__new_category__';
+  const groups = items => {
+    const grouped = new Map();
+    for (const item of items) {
+      if (!grouped.has(item.category)) grouped.set(item.category, []);
+      grouped.get(item.category).push(item);
+    }
+    return Array.from(grouped, ([category, items]) => ({category, items}));
+  };
+  const escapeText = value => String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+  const categorySelect = form.elements.category;
+  const newCategory = form.elements.newCategory;
+  function syncCategoryField() {
+    const creating = categorySelect.value === newCategoryOption;
+    get('[data-new-category]').hidden = !creating;
+    newCategory.required = creating;
+    newCategory.setCustomValidity('');
+    if (!creating) newCategory.value = '';
+  }
+  categorySelect.onchange = () => {
+    syncCategoryField();
+    if (newCategory.required) newCategory.focus();
+  };
+  newCategory.oninput = () => newCategory.setCustomValidity('');
+  function setCategoryOptions(value) {
+    const categories = new Set([...defaultCategories, ...records.map(record => record.category)]);
+    categorySelect.replaceChildren(
+      new Option(t('选择单据类型'), ''),
+      ...Array.from(categories, category => new Option(categoryLabel(category), category)),
+      new Option(t('＋ 新增单据类型'), newCategoryOption)
+    );
+    categorySelect.value = value;
+    syncCategoryField();
+  }
+  const update = () => {
+    const items = selected();
+    get('[data-count]').textContent = t('已选 {0} 张 · 总额', items.length);
+    get('[data-total]').textContent = money(sum(items));
+    get('[data-subtotals]').innerHTML = groups(items).map(group =>
+      '<div class="row"><small>' + escapeText(t('{0}小计', categoryLabel(group.category))) + '</small><span>' + money(sum(group.items)) + '</span></div>'
+    ).join('');
+    get('[data-preview]').disabled = !items.length;
+  };
+  function syncGroupSelection() {
+    get('[data-list]').querySelectorAll('[data-group]').forEach(input => {
+      const members = records.filter(record => record.category === input.dataset.group);
+      const checked = members.filter(record => record.selected).length;
+      input.checked = checked === members.length;
+      input.indeterminate = checked > 0 && checked < members.length;
+    });
+  }
+  const renderList = () => {
+    get('[data-list]').innerHTML = groups(records).map(group => {
+      const label = categoryLabel(group.category);
+      const count = group.items.length;
+      return '<div class="receipt-group"><div class="row group-title"><label><input type="checkbox" data-group="' +
+        escapeText(group.category) + '" aria-label="' + escapeText(t('选择全部{0}单据', label)) +
+        '"><strong>' + escapeText(label) + '</strong></label><small>' +
+        t('{0} 张', count, count === 1 ? '' : 's') + ' · ' + money(sum(group.items)) + '</small></div>' +
+        group.items.map(record => {
+          const amount = money(record.cents);
+          return '<div class="row receipt-row"><label><input type="checkbox" data-select="' + record.id +
+            '" aria-label="' + escapeText(t('选择 {0} {1}', label, amount)) + '"' +
+            (record.selected ? ' checked' : '') + '><span><strong>' + amount +
+            '</strong><br><small>' + escapeText(record.date) + '</small></span></label>' +
+            '<button type="button" data-edit="' + record.id + '" aria-label="' +
+            escapeText(t('修改{0}单据', label)) + '">' + t('修改') + '</button><button type="button" data-delete="' +
+            record.id + '" aria-label="' + escapeText(t('删除 {0} {1}', label, amount)) + '">' + t('删除') +
+            '</button></div>';
+        }).join('') + '</div>';
+    }).join('');
+    syncGroupSelection();
+    update();
+  };
+  const openForm = record => {
+    editing = record;
+    activeFile = null;
+    get('[data-autosave]').hidden = true;
+    photoReader?.abort();
+    photo = record?.photo ?? "";
+    form.reset();
+    form.elements.amount.value = record ? (record.cents / 100).toFixed(2) : '';
+    setCategoryOptions(record?.category ?? '');
+    form.elements.date.value = record?.date ?? new Intl.DateTimeFormat('sv-SE').format(new Date());
+    get('[data-form-title]').textContent = t(record ? '修改单据' : '新增单据');
+    get('[data-photo-label]').textContent = t('收据照片');
+    get('[data-image]').src = photo;
+    get('[data-image]').hidden = !photo;
+    get('[data-error]').hidden = true;
+    show('form');
+  };
+  function updateBatchControls() {
+    const progress = get('[data-queue]');
+    progress.hidden = batch.length <= 1;
+    progress.textContent = batch.length > 1 ? t('第 {0} 张／共 {1} 张', batchIndex + 1, batch.length) : '';
+    get('[data-upload]').multiple = !editing && batch.length <= 1;
+    get('[data-upload]').previousElementSibling.textContent = t(editing || batch.length > 1 ? '更换当前照片' : '上传照片（可多选）');
+    saveButton.textContent = t(batchIndex + 1 < batch.length ? '保存并下一张' : '保存单据');
+  }
+  function updateDraftActions() {
+    get('[data-draft-actions]').hidden = !draft;
+  }
+  function resumeDraft() {
+    if (!draft) return;
+    batch = draft.batch ?? [];
+    batchIndex = draft.batchIndex ?? 0;
+    openForm(records.find(record => record.id === draft.editId) ?? null);
+    form.elements.amount.value = draft.amount ?? '';
+    setCategoryOptions(draft.category ?? '');
+    newCategory.value = draft.newCategory ?? '';
+    if (draft.date !== undefined) form.elements.date.value = draft.date;
+    updateBatchControls();
+    const file = draft.file ?? batch[batchIndex];
+    if (file) readPhoto(file);
+  }
+  get('[data-resume]').onclick = resumeDraft;
+  get('[data-discard]').onclick = async () => {
+    if (!window.confirm(t('删除这份未完成的草稿？'))) return;
+    try {
+      await draftWrite.catch(() => {});
+      await writeRecords(store => store.delete(draftKey));
+      draft = null;
+      updateDraftActions();
+    } catch {
+      setMessage(get('[data-status]'), '草稿未能删除，请重试。');
+    }
+  };
+  get('[data-add]').onclick = () => {
+    if (draft) { resumeDraft(); return; }
+    batch = [];
+    batchIndex = 0;
+    openForm(null);
+    updateBatchControls();
+  };
+  root.querySelectorAll('[data-back]').forEach(button => {
+    button.onclick = () => { updateDraftActions(); show('list'); };
+  });
+  get('[data-list]').onclick = async event => {
+    const deleteButton = event.target.closest('[data-delete]');
+    if (deleteButton) {
+      const id = Number(deleteButton.dataset.delete);
+      const receipt = records.find(record => record.id === id);
+      if (!receipt || !window.confirm(t('删除这张 {0} 单据（{1}）？', categoryLabel(receipt.category), money(receipt.cents)))) return;
+      deleteButton.disabled = true;
+      const removesDraft = draft?.editId === id;
+      try {
+        await draftWrite.catch(() => {});
+        await writeRecords(store => {
+          store.delete(id);
+          if (removesDraft) store.delete(draftKey);
+        });
+        records = records.filter(record => record.id !== id);
+        if (removesDraft) draft = null;
+        updateDraftActions();
+        renderList();
+        setMessage(get('[data-status]'), '单据已删除');
+      } catch {
+        deleteButton.disabled = false;
+        setMessage(get('[data-status]'), '单据未能删除，请重试。');
+      }
+      return;
+    }
+    const button = event.target.closest('[data-edit]');
+    if (button) {
+      if (draft) { resumeDraft(); return; }
+      batch = [];
+      batchIndex = 0;
+      openForm(records.find(item => item.id === Number(button.dataset.edit)));
+      updateBatchControls();
+    }
+  };
+  get('[data-list]').onchange = event => {
+    const input = event.target;
+    if (input.dataset.group !== undefined) {
+      const members = records.filter(record => record.category === input.dataset.group);
+      members.forEach(record => { record.selected = input.checked; });
+      input.closest('.receipt-group').querySelectorAll('[data-select]').forEach(checkbox => {
+        checkbox.checked = input.checked;
+      });
+    } else {
+      const record = records.find(item => item.id === Number(input.dataset.select));
+      if (!record) return;
+      record.selected = input.checked;
+    }
+    syncGroupSelection();
+    update();
+  };
+  const formError = get('[data-error]');
+  const saveButton = form.querySelector('button[type=submit]');
+  let draftWrite = Promise.resolve();
+  function autosaveDraft() {
+    if (submitting) return;
+    const snapshot = {
+      id: draftKey, editId: editing?.id, batch: batch.slice(), batchIndex,
+      file: activeFile, amount: form.elements.amount.value,
+      category: categorySelect.value, newCategory: newCategory.value,
+      date: form.elements.date.value
+    };
+    draft = snapshot;
+    const status = get('[data-autosave]');
+    status.hidden = false;
+    setMessage(status, '正在自动保存草稿…');
+    draftWrite = draftWrite.catch(() => {}).then(() => writeRecords(store => store.put(snapshot)));
+    draftWrite.then(() => {
+      if (draft === snapshot) setMessage(status, '草稿已自动保存');
+    }, () => {
+      if (draft === snapshot) setMessage(status, '草稿未能保存，请重试或完成本张单据。');
+    });
+  }
+  form.addEventListener('input', event => {
+    if (event.target.type !== 'file' && event.target !== categorySelect) autosaveDraft();
+  });
+  form.addEventListener('change', event => {
+    if (event.target === categorySelect) autosaveDraft();
+  });
+  function readPhoto(file) {
+    activeFile = file;
+    photoReader?.abort();
+    photo = '';
+    get('[data-image]').hidden = true;
+    formError.hidden = true;
+    const reader = new FileReader();
+    photoReader = reader;
+    reader.onload = () => {
+      if (photoReader !== reader) return;
+      photo = reader.result;
+      get('[data-image]').src = photo;
+      get('[data-image]').hidden = false;
+    };
+    reader.onerror = () => {
+      setMessage(formError, '照片读取失败，请重新选择。');
+      formError.hidden = false;
+    };
+    reader.readAsDataURL(file);
+  }
+  root.querySelectorAll('input[type=file]').forEach(input => {
+    input.onchange = () => {
+      const files = Array.from(input.files);
+      if (!files.length || submitting) return;
+      if (editing || batch.length > 1) {
+        if (batch.length > 1) batch[batchIndex] = files[0];
+        readPhoto(files[0]);
+      } else {
+        batch = files;
+        batchIndex = 0;
+        updateBatchControls();
+        readPhoto(batch[0]);
+      }
+      input.value = '';
+      autosaveDraft();
+    };
+  });
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submitting) return;
+    if (!photo || photoReader?.readyState === FileReader.LOADING) {
+      setMessage(formError, '请先选择照片，等预览显示后再保存。');
+      formError.hidden = false;
+      return;
+    }
+    const category = categorySelect.value === newCategoryOption
+      ? newCategory.value.trim()
+      : categorySelect.value;
+    if (!category || category === newCategoryOption) {
+      newCategory.setCustomValidity(t('请输入有效的单据类型名称。'));
+      newCategory.reportValidity();
+      return;
+    }
+    const record = {
+      id: editing?.id ?? Math.max(Date.now(), ...records.slice(0, 1).map(item => item.id + 1)),
+      selected: editing?.selected ?? false,
+      cents: Math.round(form.elements.amount.valueAsNumber * 100),
+      category,
+      date: form.elements.date.value,
+      photo
+    };
+    submitting = true;
+    saveButton.disabled = true;
+    const backButton = get('[data-screen="form"] [data-back]');
+    backButton.disabled = true;
+    try {
+      await draftWrite.catch(() => {});
+      const nextDraft = batchIndex + 1 < batch.length
+        ? {id: draftKey, batch: batch.slice(), batchIndex: batchIndex + 1}
+        : null;
+      await writeRecords(store => {
+        store.put({...record, selected: false});
+        if (nextDraft) store.put(nextDraft);
+        else store.delete(draftKey);
+      });
+      draft = nextDraft;
+      updateDraftActions();
+      if (editing) Object.assign(editing, record);
+      else records.unshift(record);
+      if (batchIndex + 1 < batch.length) {
+        batchIndex += 1;
+        openForm(null);
+        updateBatchControls();
+        readPhoto(batch[batchIndex]);
+      } else {
+        setMessage(get('[data-status]'), batch.length > 1 ? '已保存 {0} 张单据' : '单据已保存', batch.length);
+        batch = [];
+        batchIndex = 0;
+        renderList();
+        show('list');
+      }
+    } catch {
+      setMessage(formError, '无法保存单据。请检查浏览器是否允许本机储存。');
+      formError.hidden = false;
+    } finally {
+      submitting = false;
+      saveButton.disabled = false;
+      backButton.disabled = false;
+    }
+  };
+  const claimTitleInput = get('[data-claim-title-input]');
+  const projectInput = get('[data-project-input]');
+  const claimDateInput = get('[data-claim-date-input]');
+  const today = () => new Intl.DateTimeFormat('sv-SE').format(new Date());
+  function updateClaimDate() {
+    get('[data-claim-date]').textContent = claimDateInput.value || today();
+  }
+  claimDateInput.addEventListener('input', updateClaimDate);
+  function updateClaimTitle() {
+    const project = projectInput.value.trim();
+    const defaultTitle = project ? t('{0} – 费用报销', project) : t('费用报销');
+    claimTitleInput.placeholder = defaultTitle;
+    get('[data-claim-title]').textContent = claimTitleInput.value.trim() || defaultTitle;
+  }
+  claimTitleInput.addEventListener('input', updateClaimTitle);
+  projectInput.addEventListener('input', updateClaimTitle);
+  get('[data-preview]').onclick = () => {
+    updateClaimTitle();
+    if (!claimDateInput.value) claimDateInput.value = today();
+    updateClaimDate();
+    const items = selected();
+    const attachment = record => items.indexOf(record) + 1;
+    get('[data-pdf-lines]').innerHTML = groups(items).map(group =>
+      '<div><div class="row"><strong>' + escapeText(t('{0}小计', categoryLabel(group.category))) + '</strong><strong>' + money(sum(group.items)) +
+      '</strong></div>' + group.items.map(item => '<div class="row"><small>' +
+      escapeText(item.date) + ' · ' + t('附件 {0}', attachment(item)) + '</small><span>' + money(item.cents) + '</span></div>').join('') + '</div>'
+    ).join('');
+    get('[data-pdf-total]').textContent = money(sum(items));
+    const attachmentPages = [];
+    for (let offset = 0; offset < items.length; offset += 4) {
+      const page = document.createElement('div');
+      const pageItems = items.slice(offset, offset + 4);
+      page.className = 'paper attachment-page' + (pageItems.length <= 2 ? ' single-row' : '');
+      const heading = document.createElement('h3');
+      heading.textContent = t('附件 · 单据照片');
+      const grid = document.createElement('div');
+      grid.className = 'attachment-grid';
+      for (const item of pageItems) {
+        const figure = document.createElement('figure');
+        figure.className = 'stub';
+        const caption = document.createElement('figcaption');
+        const number = t('附件 {0}', attachment(item));
+        const title = item.category === '电话费' && language === 'en' ? t('电话费附件') : categoryLabel(item.category);
+        caption.textContent = number + ' · ' + title;
+        const image = document.createElement('img');
+        image.src = item.photo;
+        image.alt = t('单据照片预览') + ' · ' + number;
+        figure.append(image, caption);
+        grid.append(figure);
+      }
+      page.append(heading, grid);
+      attachmentPages.push(page);
+    }
+    get('[data-pdf-photos]').replaceChildren(...attachmentPages);
+    show('pdf');
+  };
+  get('[data-print]').onclick = async () => {
+    await Promise.allSettled(Array.from(get('[data-pdf-photos]').querySelectorAll('img'), image => image.decode()));
+    window.print();
+  };
+  function renderLanguage() {
+    document.documentElement.lang = language;
+    document.title = t('拍摄单据');
+    updateClaimTitle();
+    const switcher = get('[data-language]');
+    switcher.textContent = language === 'en' ? '中文' : 'English';
+    switcher.lang = language === 'en' ? 'zh-Hans' : 'en';
+    root.querySelectorAll('[data-text]').forEach(node => { node.textContent = t(node.dataset.text); });
+    get('[data-image]').alt = t('单据照片预览');
+    newCategory.placeholder = t('例如停车费');
+    get('[data-form-title]').textContent = t(editing ? '修改单据' : '新增单据');
+    get('[data-photo-label]').textContent = t('收据照片');
+    const currentType = categorySelect.value;
+    const customType = newCategory.value;
+    setCategoryOptions(currentType);
+    if (currentType === newCategoryOption) newCategory.value = customType;
+    updateBatchControls();
+    messages.forEach(({key, args}, node) => { node.textContent = t(key, ...args); });
+    renderList();
+    if (!get('[data-screen="pdf"]').hidden && selected().length) get('[data-preview]').onclick();
+  }
+  get('[data-language]').onclick = () => {
+    language = language === 'en' ? 'zh-Hans' : 'en';
+    try { localStorage.setItem('receipt-language', language); } catch {}
+    renderLanguage();
+  };
+  get('[data-add]').disabled = true;
+  renderLanguage();
+  loadRecords().then(items => {
+    draft = items.find(item => item.id === draftKey) ?? null;
+    records = items.filter(item => item.id !== draftKey);
+    updateDraftActions();
+    renderList();
+    get('[data-add]').disabled = false;
+  }).catch(() => {
+    setMessage(get('[data-status]'), '此浏览器无法读取本机单据储存。');
+  });
+})();
+</script>
+</div>
+
+</body></html>
