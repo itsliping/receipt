@@ -83,6 +83,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <div class="paper"><h3 data-claim-title>费用报销</h3><div class="row"><span data-text="提交日期">提交日期</span><span data-claim-date></span></div><div data-pdf-lines class="stack"></div><div class="row"><strong data-text="报销总额">报销总额</strong><strong data-pdf-total></strong></div></div>
 <div data-pdf-photos class="stack"></div>
 <button type="button" class="main wide" data-print data-text="打印／存为 PDF">打印／存为 PDF</button>
+<button type="button" class="wide" data-delete-claim data-text="刪除本次單據" hidden>刪除本次單據</button>
 </section>
 </div>
 <script>
@@ -112,6 +113,9 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "{0} – 费用报销": "{0} – Expense Claim",
   "报销标题": "Claim title",
   "提交日期": "Submission date",
+  "刪除本次單據": "Delete these receipts",
+  "確認 PDF 已存好嗎？這會刪除本次的 {0} 張單據和 App 裡的照片。": "Have you saved the PDF? This will delete all {0} selected receipts and their photos from the app.",
+  "已刪除本次的 {0} 張單據": "Deleted {0} receipts from this claim",
   "报销总额": "Claim total",
   "附件 · 单据照片": "Attachments · Receipt photos",
   "打印／存为 PDF": "Print / Save as PDF",
@@ -542,11 +546,17 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   }
   claimTitleInput.addEventListener('input', updateClaimTitle);
   projectInput.addEventListener('input', updateClaimTitle);
+  const deleteClaim = get('[data-delete-claim]');
+  let printedReceipts = [];
   get('[data-preview]').onclick = () => {
     updateClaimTitle();
     if (!claimDateInput.value) claimDateInput.value = today();
     updateClaimDate();
     const items = selected();
+    if (printedReceipts.length !== items.length || items.some(item => !printedReceipts.includes(item.id))) {
+      printedReceipts = [];
+      deleteClaim.hidden = true;
+    }
     const attachment = record => items.indexOf(record) + 1;
     get('[data-pdf-lines]').innerHTML = groups(items).map(group =>
       '<div><div class="row"><strong>' + escapeText(t('{0}小计', categoryLabel(group.category))) + '</strong><strong>' + money(sum(group.items)) +
@@ -585,6 +595,34 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   get('[data-print]').onclick = async () => {
     await Promise.allSettled(Array.from(get('[data-pdf-photos]').querySelectorAll('img'), image => image.decode()));
     window.print();
+    printedReceipts = selected().map(item => item.id);
+    deleteClaim.hidden = !printedReceipts.length;
+  };
+  deleteClaim.onclick = async () => {
+    if (deleteClaim.disabled || !printedReceipts.length) return;
+    const ids = new Set(printedReceipts);
+    if (!window.confirm(t('確認 PDF 已存好嗎？這會刪除本次的 {0} 張單據和 App 裡的照片。', ids.size))) return;
+    deleteClaim.disabled = true;
+    const removesDraft = ids.has(draft?.editId);
+    try {
+      await draftWrite.catch(() => {});
+      await writeRecords(store => {
+        ids.forEach(id => store.delete(id));
+        if (removesDraft) store.delete(draftKey);
+      });
+      records = records.filter(record => !ids.has(record.id));
+      if (removesDraft) draft = null;
+      printedReceipts = [];
+      deleteClaim.hidden = true;
+      updateDraftActions();
+      renderList();
+      show('list');
+      setMessage(get('[data-status]'), '已刪除本次的 {0} 張單據', ids.size);
+    } catch {
+      window.alert(t('单据未能删除，请重试。'));
+    } finally {
+      deleteClaim.disabled = false;
+    }
   };
   function renderLanguage() {
     document.documentElement.lang = language;
