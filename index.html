@@ -9,7 +9,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   body{background:white;color:black;color-scheme:light}
   #receipt-demo{color-scheme:light;padding:0}
   #receipt-demo .phone{max-width:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
-  #receipt-demo header,#receipt-demo button,#receipt-demo [data-screen=pdf] > .row,#receipt-demo [data-claim-title-field],#receipt-demo [data-claim-date-field],#receipt-demo [data-project-field]{display:none}
+  #receipt-demo header,#receipt-demo button,#receipt-demo [data-screen=pdf] > .row,#receipt-demo [data-claim-title-field],#receipt-demo [data-claim-date-field],#receipt-demo [data-project-field],#receipt-demo [data-petty-field]{display:none}
   #receipt-demo .attachment-page{break-before:page;break-inside:avoid;border:0;padding:0}
   #receipt-demo .attachment-grid img{width:100%;height:96mm;object-fit:contain}
   #receipt-demo .attachment-page.single-row img{height:145mm}
@@ -46,7 +46,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo [data-status]:empty{display:none}
 </style>
 <div class="phone">
-<header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><small data-text="本机试用">本机试用</small><button type="button" data-language lang="en">English</button></div></header>
+<header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><button type="button" data-language lang="en">English</button></div></header>
 <section data-screen="list" class="stack">
 <div class="row"><h2 data-text="我的单据">我的单据</h2><button type="button" class="main cursor-interaction" data-add data-text="＋ 新增单据">＋ 新增单据</button></div>
 <div class="row" data-draft-actions hidden>
@@ -80,7 +80,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <label class="field" data-project-field><span data-text="项目名称（选填）">项目名称（选填）</span><input type="text" maxlength="80" data-project-input></label>
 <label class="field" data-claim-title-field><span data-text="报销标题">报销标题</span><input type="text" maxlength="100" data-claim-title-input></label>
 <label class="field" data-claim-date-field><span data-text="提交日期">提交日期</span><input type="date" data-claim-date-input></label>
-<div class="paper"><h3 data-claim-title>费用报销</h3><div class="row"><span data-text="提交日期">提交日期</span><span data-claim-date></span></div><div data-pdf-lines class="stack"></div><div class="row"><strong data-text="报销总额">报销总额</strong><strong data-pdf-total></strong></div></div>
+<label class="field" data-petty-field><span data-text="已領備用金（RM，選填）">已領備用金（RM，選填）</span><input type="number" inputmode="decimal" min="0" max="999999999.99" step="0.01" placeholder="0.00" data-petty-input></label>
+<div class="paper"><h3 data-claim-title>费用报销</h3><div class="row"><span data-text="提交日期">提交日期</span><span data-claim-date></span></div><div data-pdf-lines class="stack"></div><div class="row"><strong data-text="报销总额">报销总额</strong><strong data-pdf-total></strong></div><div class="stack" aria-live="polite" data-petty-summary hidden><div class="row"><span data-text="已領備用金">已領備用金</span><strong data-petty-amount></strong></div><div class="row"><strong data-petty-result-label></strong><strong data-petty-result-amount></strong></div></div></div>
 <div data-pdf-photos class="stack"></div>
 <button type="button" class="main wide" data-share-pdf data-text="分享 PDF" disabled>分享 PDF</button>
 <button type="button" class="wide" data-download-pdf data-text="下載 PDF" disabled>下載 PDF</button>
@@ -95,7 +96,6 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const get = selector => root.querySelector(selector);
   const english = {
   "拍摄单据": "Shoot Receipts",
-  "本机试用": "Local trial",
   "我的单据": "My receipts",
   "＋ 新增单据": "+ Add receipt",
   "继续填写草稿": "Continue draft",
@@ -116,6 +116,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "{0} – 费用报销": "{0} – Expense Claim",
   "报销标题": "Claim title",
   "提交日期": "Submission date",
+  "已領備用金（RM，選填）": "Petty Cash received (RM, optional)",
+  "已領備用金": "Petty Cash received",
+  "公司需補付": "Reimbursement due",
+  "剩餘備用金": "Petty Cash remaining",
+  "已結清": "Settled",
+  "請輸入有效的備用金金額，最多兩位小數。": "Enter a valid petty cash amount with up to two decimal places.",
   "分享 PDF": "Share PDF",
   "下載 PDF": "Download PDF",
   "正在準備 PDF…": "Preparing PDF…",
@@ -554,6 +560,24 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   }
   claimTitleInput.addEventListener('input', updateClaimTitle);
   projectInput.addEventListener('input', updateClaimTitle);
+  const pettyInput = get('[data-petty-input]');
+  function pettyCashSettlement(items) {
+    if (!pettyInput.validity.valid || pettyInput.value === '') return null;
+    const advance = Math.round(pettyInput.valueAsNumber * 100);
+    const difference = sum(items) - advance;
+    const label = difference > 0 ? '公司需補付' : difference < 0 ? '剩餘備用金' : '已結清';
+    return {advance, label, amount: Math.abs(difference)};
+  }
+  function updatePettyCash() {
+    const settlement = pettyCashSettlement(selected());
+    get('[data-print]').disabled = !pettyInput.validity.valid;
+    get('[data-petty-summary]').hidden = !settlement;
+    if (!settlement) return;
+    get('[data-petty-amount]').textContent = money(settlement.advance);
+    get('[data-petty-result-label]').textContent = t(settlement.label);
+    get('[data-petty-result-amount]').textContent = money(settlement.amount);
+  }
+  pettyInput.addEventListener('input', updatePettyCash);
   const deleteClaim = get('[data-delete-claim]');
   let printedReceipts = [];
   get('[data-preview]').onclick = () => {
@@ -572,6 +596,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       escapeText(item.date) + ' · ' + t('附件 {0}', attachment(item)) + '</small><span>' + money(item.cents) + '</span></div>').join('') + '</div>'
     ).join('');
     get('[data-pdf-total]').textContent = money(sum(items));
+    updatePettyCash();
     const attachmentPages = [];
     for (let offset = 0; offset < items.length; offset += 4) {
       const page = document.createElement('div');
@@ -727,8 +752,16 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     text(t('提交日期') + '  ' + submission, margin, 180);
     text(t('报销总额'), margin, 248, 34, true);
     text(money(sum(items)), pageWidth - margin, 248, 38, true, 'right');
-    line(275);
+    const settlement = pettyCashSettlement(items);
     let y = 325;
+    if (settlement) {
+      text(t('已領備用金'), margin, 308);
+      text(money(settlement.advance), pageWidth - margin, 308, 28, false, 'right');
+      text(t(settlement.label), margin, 370, 34, true);
+      text(money(settlement.amount), pageWidth - margin, 370, 38, true, 'right');
+      y = 450;
+    }
+    line(y - 50);
     function ensureRoom() {
       if (y < 1585) return;
       finish();
@@ -777,6 +810,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     clearTimeout(prepareTimer);
     prepared = null;
     share.disabled = download.disabled = true;
+    if (!pettyInput.validity.valid) {
+      setMessage(status, '請輸入有效的備用金金額，最多兩位小數。');
+      return;
+    }
     setMessage(status, '正在準備 PDF…');
     prepareTimer = setTimeout(async () => {
       const items = selected();
@@ -826,7 +863,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     }
   };
   get('[data-preview]').addEventListener('click', prepare);
-  [projectInput, claimTitleInput, claimDateInput].forEach(input => input.addEventListener('input', prepare));
+  [projectInput, claimTitleInput, claimDateInput, pettyInput].forEach(input => input.addEventListener('input', prepare));
   get('[data-language]').addEventListener('click', () => {
     if (!get('[data-screen="pdf"]').hidden) prepare();
   });
