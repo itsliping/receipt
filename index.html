@@ -43,7 +43,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .attachment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #receipt-demo .attachment-grid img{width:100%;aspect-ratio:3/4;object-fit:contain}
 #receipt-demo .stub{font:13px/1.55 ui-monospace,monospace;text-align:center;background:var(--tint);margin:0;padding:10px;border-radius:5px}
-#receipt-demo [data-status]:empty{display:none}
+#receipt-demo [data-status]:empty,#receipt-demo [data-scan-status]:empty{display:none}
 #receipt-demo .project-picker{flex:1}
 #receipt-demo [data-project-controls]{align-items:end}
 #receipt-demo .danger{color:light-dark(#a02724,#ffaba7)}
@@ -93,6 +93,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <img data-image hidden alt="单据照片预览">
 <button type="button" data-crop-open data-text="裁切照片" hidden>裁切照片</button></div>
 <label class="field"><span data-text="金额（RM）">金额（RM）</span><input name="amount" type="number" inputmode="decimal" required step="0.01" min="0.01" placeholder="0.00"></label>
+<p class="soft" data-scan-status role="status"></p>
 <label class="field"><span data-text="单据类型">单据类型</span><select name="category" required></select></label>
 <label class="field" data-new-category hidden><span data-text="新类型名称">新类型名称</span><input name="newCategory" maxlength="24" placeholder="例如停车费"></label>
 <label class="field"><span data-text="单据日期">单据日期</span><input name="date" type="date" required></label>
@@ -172,6 +173,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "上传照片（可多选）": "Upload photos (multiple allowed)",
   "更换当前照片": "Replace current photo",
   "金额（RM）": "Amount (RM)",
+  "正在讀取收據金額…": "Reading receipt amount…",
+  "已讀取金額，請核對收據。": "Amount read. Check it against the receipt.",
+  "找不到明確的合計金額，請手動輸入。": "No clear total found. Enter the amount manually.",
+  "暫時無法讀取金額，請手動輸入。": "Could not read the amount. Enter it manually.",
   "单据类型": "Receipt type",
   "新类型名称": "New type name",
   "单据日期": "Receipt date",
@@ -489,6 +494,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     update();
   };
   const openForm = record => {
+    resetAmountScan(true);
     editing = record;
     activeFile = null;
     get('[data-autosave]').hidden = true;
@@ -753,7 +759,94 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       cropApply.disabled = false;
     }
   };
+
+  const amountInput = form.elements.amount;
+  const scanStatus = get('[data-scan-status]');
+  let scanVersion = 0;
+  let scanQueue = Promise.resolve();
+  let workerPromise;
+  let amountTouched = false;
+  amountInput.addEventListener('input', () => {
+    amountTouched = true;
+    setMessage(scanStatus, '');
+  });
+  function resetAmountScan(resetInputState = false) {
+    scanVersion += 1;
+    if (resetInputState) amountTouched = false;
+    setMessage(scanStatus, '');
+  }
+  function findReceiptTotal(text) {
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const moneyPattern = /^(?:RM\s*|MYR\s*)?((?:\d{1,3}(?:[ ,]\d{3})+|\d+)\s*\.\s*\d{2})(?:\s*(?:RM|MYR))?\s*$/i;
+    const labels = [
+      /^(?:GRAND\s+TOTAL|NET\s+(?:TOTAL|AMOUNT)|TOTAL\s+(?:DUE|PAYABLE|PAID)|(?:AMOUNT|JUMLAH)\s+(?:PAYABLE|DIBAYAR|BAYAR))\b\s*[:=\-]?\s*/i,
+      /^(?:TOTAL\s+AMOUNT|AMOUNT\s+(?:DUE|PAID)|JUMLAH\s+KESELURUHAN|TOTAL|JUMLAH)\b\s*[:=\-]?\s*/i,
+    ];
+    for (const label of labels) {
+      const amounts = new Set();
+      for (const [index, line] of lines.entries()) {
+        const prefix = line.match(label);
+        if (!prefix) continue;
+        const suffix = line.slice(prefix[0].length);
+        const candidate = !suffix || /^(?:RM|MYR)$/i.test(suffix) ? lines[index + 1] ?? '' : suffix;
+        const match = candidate.match(moneyPattern);
+        if (!match) continue;
+        const amount = Number(match[1].replace(/[ ,]/g, ''));
+        if (amount > 0 && Number.isSafeInteger(Math.round(amount * 100))) amounts.add(amount);
+      }
+      if (amounts.size) return amounts.size === 1 ? [...amounts][0].toFixed(2) : null;
+    }
+    return null;
+  }
+  function getOcrWorker() {
+    if (!workerPromise) {
+      workerPromise = (async () => {
+        if (!window.Tesseract) await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
+          script.onload = resolve;
+          script.onerror = () => { script.remove(); reject(new Error('OCR unavailable')); };
+          document.head.append(script);
+        });
+        return window.Tesseract.createWorker('eng', 1, {
+          workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+        });
+      })().catch(error => { workerPromise = undefined; throw error; });
+    }
+    return workerPromise;
+  }
+  function scanReceiptAmount(image) {
+    const version = ++scanVersion;
+    const canFill = () => version === scanVersion && photo === image && !amountTouched && !amountInput.value && !get('[data-screen="form"]').hidden;
+    if (!canFill()) return;
+    setMessage(scanStatus, '正在讀取收據金額…');
+    scanQueue = scanQueue.then(async () => {
+      if (!canFill()) return;
+      let worker;
+      try {
+        worker = await getOcrWorker();
+        if (!canFill()) return;
+        const {data} = await worker.recognize(image, {rotateAuto: true});
+        if (!canFill()) return;
+        const amount = findReceiptTotal(data.text);
+        if (!amount) {
+          setMessage(scanStatus, '找不到明確的合計金額，請手動輸入。');
+          return;
+        }
+        amountInput.value = amount;
+        setMessage(scanStatus, '已讀取金額，請核對收據。');
+        autosaveDraft();
+      } catch {
+        if (worker) {
+          workerPromise = undefined;
+          try { await worker.terminate(); } catch {}
+        }
+        if (canFill()) setMessage(scanStatus, '暫時無法讀取金額，請手動輸入。');
+      }
+    });
+  }
   function readPhoto(file, offerCrop = false) {
+    resetAmountScan();
     activeFile = file;
     photoReader?.abort();
     photo = '';
@@ -769,6 +862,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       get('[data-image]').hidden = false;
       cropOpen.hidden = false;
       if (offerCrop) void openCrop();
+      scanReceiptAmount(photo);
     };
     reader.onerror = () => {
       setMessage(formError, '照片读取失败，请重新选择。');
