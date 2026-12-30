@@ -300,6 +300,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const drafts = new Map();
   const claimDetails = new Map();
   let activeProject = '';
+  let projectsReady = false;
+  const hasUnassigned = () => drafts.has(draftPrefix) || records.some(record => !record.projectId);
   const activeDraftKey = () => activeProject ? draftPrefix + ':' + activeProject : draftPrefix;
   async function writeRecords(action) {
     const database = await db;
@@ -347,7 +349,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     select.value = projects.has(value) ? value : '';
   }
   function renderProjectControls() {
-    const choices = [...projects.values(), {id:'', name:t('未分項目'), client:''}];
+    const choices = [...projects.values()];
+    if (hasUnassigned()) choices.push({id:'', name:t('未分項目'), client:''});
     projectList.replaceChildren(...choices.map(project => {
       const row = document.createElement('li');
       const button = document.createElement('button');
@@ -392,7 +395,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   }
   function switchProject(id) {
     claimDetails.set(activeProject, [projectInput.value, claimTitleInput.value, claimDateInput.value, pettyInput.value]);
-    activeProject = projects.has(id) ? id : '';
+    activeProject = projects.has(id) ? id : hasUnassigned() ? '' : (projects.keys().next().value ?? '');
     try { localStorage.setItem('receipt-active-project', activeProject); } catch {}
     draft = drafts.get(activeDraftKey()) ?? null;
     [projectInput.value, claimTitleInput.value, claimDateInput.value, pettyInput.value] =
@@ -579,6 +582,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     });
   }
   const renderList = () => {
+    if (projectsReady && !activeProject && !hasUnassigned() && projects.size) {
+      switchProject(projects.keys().next().value);
+      return;
+    }
+    renderProjectControls();
+    updateDraftActions();
     get('[data-list]').innerHTML = groups(projectReceipts()).map(group => {
       const label = categoryLabel(group.category);
       const count = group.items.length;
@@ -633,6 +642,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   }
   function updateDraftActions() {
     get('[data-draft-actions]').hidden = !draft;
+    get('[data-add]').disabled = !projectsReady || (!activeProject && !hasUnassigned());
   }
   function resumeDraft() {
     if (!draft) return;
