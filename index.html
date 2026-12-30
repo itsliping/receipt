@@ -93,6 +93,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <img data-image hidden alt="单据照片预览">
 <button type="button" data-crop-open data-text="裁切照片" hidden>裁切照片</button></div>
 <label class="field"><span data-text="金额（RM）">金额（RM）</span><input name="amount" type="number" inputmode="decimal" required step="0.01" min="0.01" placeholder="0.00"></label>
+<button type="button" data-scan-again data-text="重新掃描" hidden>重新掃描</button>
 <p class="soft" data-scan-status role="status"></p>
 <label class="field"><span data-text="单据类型">单据类型</span><select name="category" required></select></label>
 <label class="field" data-new-category hidden><span data-text="新类型名称">新类型名称</span><input name="newCategory" maxlength="24" placeholder="例如停车费"></label>
@@ -173,7 +174,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "上传照片（可多选）": "Upload photos (multiple allowed)",
   "更换当前照片": "Replace current photo",
   "金额（RM）": "Amount (RM)",
-  "正在讀取收據金額…": "Reading receipt amount…",
+  "正在讀取收據金額…": "Reading receipt amount and date…",
+  "重新掃描": "Scan again",
+  "已讀取金額和日期，請核對收據。": "Amount and date read. Check them against the receipt.",
+  "已讀取日期，請核對收據。": "Date read. Check it against the receipt.",
   "已讀取金額，請核對收據。": "Amount read. Check it against the receipt.",
   "找不到明確的合計金額，請手動輸入。": "No clear total found. Enter the amount manually.",
   "暫時無法讀取金額，請手動輸入。": "Could not read the amount. Enter it manually.",
@@ -311,7 +315,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const show = name => root.querySelectorAll('[data-screen]').forEach(panel => {
     panel.hidden = panel.dataset.screen !== name;
   });
-  const projectReceipts = () => records.filter(record => (record.projectId ?? '') === activeProject);
+  const projectReceipts = () => records.filter(record => (record.projectId ?? '') === activeProject)
+    .sort((first, second) => String(first.date ?? '').localeCompare(String(second.date ?? '')) || first.id - second.id);
   const selected = () => projectReceipts().filter(record => record.selected);
   const activeProjectSelect = get('[data-active-project]');
   const receiptProjectSelect = form.elements.receiptProject;
@@ -511,6 +516,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     get('[data-image]').src = photo;
     get('[data-image]').hidden = !photo;
     cropOpen.hidden = !photo;
+    scanAgain.hidden = !photo;
     get('[data-error]').hidden = true;
     show('form');
   };
@@ -534,7 +540,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     if (draft.destinationProject !== undefined) receiptProjectSelect.value = draft.destinationProject;
     setCategoryOptions(draft.category ?? '');
     newCategory.value = draft.newCategory ?? '';
-    if (draft.date !== undefined) form.elements.date.value = draft.date;
+    if (draft.date !== undefined) {
+      form.elements.date.value = draft.date;
+      dateTouched = draft.date !== today();
+    }
     updateBatchControls();
     const file = draft.file ?? batch[batchIndex];
     if (file) readPhoto(file);
@@ -767,37 +776,113 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   let scanQueue = Promise.resolve();
   let workerPromise;
   let amountTouched = false;
+  let dateTouched = false;
+  let scannedAmount = null;
+  let scannedDate = null;
+  const dateInput = form.elements.date;
+  const scanAgain = get('[data-scan-again]');
+  dateInput.addEventListener('input', () => { dateTouched = true; });
+  scanAgain.onclick = () => scanReceiptAmount(photo, true);
+  function clearPreviousScan() {
+    if (!amountTouched && scannedAmount === amountInput.value) amountInput.value = '';
+    if (!dateTouched && scannedDate === dateInput.value) dateInput.value = today();
+    scannedAmount = scannedDate = null;
+  }
   amountInput.addEventListener('input', () => {
     amountTouched = true;
     setMessage(scanStatus, '');
   });
   function resetAmountScan(resetInputState = false) {
     scanVersion += 1;
-    if (resetInputState) amountTouched = false;
+    scanAgain.hidden = true;
+    scanAgain.disabled = false;
+    if (resetInputState) {
+      amountTouched = dateTouched = false;
+      scannedAmount = scannedDate = null;
+    }
     setMessage(scanStatus, '');
   }
-  function findReceiptTotal(text) {
-    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const moneyPattern = /^(?:RM\s*|MYR\s*)?((?:\d{1,3}(?:[ ,]\d{3})+|\d+)\s*\.\s*\d{2})(?:\s*(?:RM|MYR))?\s*$/i;
-    const labels = [
-      /^(?:GRAND\s+TOTAL|NET\s+(?:TOTAL|AMOUNT)|TOTAL\s+(?:DUE|PAYABLE|PAID)|(?:AMOUNT|JUMLAH)\s+(?:PAYABLE|DIBAYAR|BAYAR))\b\s*[:=\-]?\s*/i,
-      /^(?:TOTAL\s+AMOUNT|AMOUNT\s+(?:DUE|PAID)|JUMLAH\s+KESELURUHAN|TOTAL|JUMLAH)\b\s*[:=\-]?\s*/i,
-    ];
-    for (const label of labels) {
+
+  const totalLabels = [
+    /^(?:GRAND\s+T[O0]TA[L1I]|NET\s+(?:TOTAL|AMOUNT)|TOTAL\s+(?:DUE|PAYABLE|PAID)|(?:AMOUNT|JUMLAH)\s+(?:PAYABLE|DIBAYAR|BAYAR))\b\s*[:=|\-]*\s*/i,
+    /^(?:TOTAL\s+AMOUNT|AMOUNT\s+(?:DUE|PAID)|JUMLAH\s+KESELURUHAN|T[O0]TA[L1I]|JUMLAH)\b\s*[:=|\-]*\s*/i,
+  ];
+  function readAmount(value) {
+    const match = value.trim().match(/^(?:RM\s*|MYR\s*)?((?:\d{1,3}(?:[ ,]\d{3})+|\d+)\s*[.,]\s*\d{2})(?:\s*(?:RM|MYR))?[\s:|]*$/i);
+    if (!match) return null;
+    const raw = match[1].replace(/ /g, '');
+    const amount = Number(raw.slice(0, -3).replace(/,/g, '') + '.' + raw.slice(-2));
+    return amount > 0 && Number.isSafeInteger(Math.round(amount * 100)) ? amount.toFixed(2) : null;
+  }
+  const withoutNoise = value => value.trim().replace(/^[^\p{L}\d]+/u, '');
+  function lineTotal(lines, boxes) {
+    for (const label of totalLabels) {
       const amounts = new Set();
-      for (const [index, line] of lines.entries()) {
+      for (const [index, value] of lines.entries()) {
+        const line = withoutNoise(value);
         const prefix = line.match(label);
         if (!prefix) continue;
-        const suffix = line.slice(prefix[0].length);
-        const candidate = !suffix || /^(?:RM|MYR)$/i.test(suffix) ? lines[index + 1] ?? '' : suffix;
-        const match = candidate.match(moneyPattern);
-        if (!match) continue;
-        const amount = Number(match[1].replace(/[ ,]/g, ''));
-        if (amount > 0 && Number.isSafeInteger(Math.round(amount * 100))) amounts.add(amount);
+        const remainder = line.slice(prefix[0].length).trim();
+        const emptyAmount = !remainder || /^(?:RM|MYR)$/i.test(remainder);
+        const direct = readAmount(emptyAmount && !boxes ? lines[index + 1] ?? '' : remainder);
+        if (direct) { amounts.add(direct); continue; }
+        if (!boxes || !emptyAmount) continue;
+        const from = boxes[index];
+        const center = box => (box.y0 + box.y1) / 2;
+        for (const [position, to] of boxes.entries()) {
+          const height = Math.max(from.y1 - from.y0, to.y1 - to.y0);
+          if (to.x0 <= from.x1 || Math.abs(center(from) - center(to)) > height * 0.68) continue;
+          const amount = readAmount(lines[position]);
+          if (amount) amounts.add(amount);
+        }
       }
-      if (amounts.size) return amounts.size === 1 ? [...amounts][0].toFixed(2) : null;
+      if (amounts.size) return {matched:true, value:amounts.size === 1 ? [...amounts][0] : null};
     }
-    return null;
+    return {matched:false, value:null};
+  }
+  function findReceiptTotal(data) {
+    const rows = (data.blocks ?? []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines));
+    const aligned = lineTotal(rows.map(line => line.text), rows.map(line => line.bbox));
+    return aligned.matched ? aligned.value : lineTotal(data.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)).value;
+  }
+  function findReceiptDate(text) {
+    const rows = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const label = /\b(?:DATE(?:\s*\/\s*TIME)?|TARIKH)\s*[:=]?\s*/i;
+    const validDates = lines => {
+      const dates = new Set();
+      for (const line of lines) {
+        for (const match of line.matchAll(/\b(?:(20\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})|(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(20\d{2}))\b/g)) {
+          const [, isoYear, isoMonth, isoDay, day, month, year] = match;
+          const value = (isoYear || year) + '-' + (isoMonth || month).padStart(2, '0') + '-' + (isoDay || day).padStart(2, '0');
+          const time = Date.parse(value);
+          if (Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value) dates.add(value);
+        }
+      }
+      return dates.size === 1 ? [...dates][0] : null;
+    };
+    const dateRows = rows.flatMap((row, index) => {
+      if (/\b(?:DUE|EXPIRY|EXPIRES|DELIVERY|PRINTED)\b/i.test(row)) return [];
+      const match = row.match(label);
+      if (!match) return [];
+      const tail = row.slice(match.index + match[0].length);
+      return [tail || rows[index + 1] || ''];
+    });
+    return dateRows.length ? validDates(dateRows) : validDates(rows.filter(row => !/\b(?:DUE\s+DATE|EXPIRY|EXPIRATION|EXPIRES|DELIVERY|PRINTED)\b/i.test(row)));
+  }
+  async function makeScanImage(source, enhanced = false) {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(enhanced ? 2 : 1, 2200 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext('2d', {alpha:false});
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (enhanced) ctx.filter = 'grayscale(1) contrast(1.65)';
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas;
   }
   function getOcrWorker() {
     if (!workerPromise) {
@@ -816,33 +901,50 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     }
     return workerPromise;
   }
-  function scanReceiptAmount(image) {
+  function scanReceiptAmount(image, retry = false) {
     const version = ++scanVersion;
-    const canFill = () => version === scanVersion && photo === image && !amountTouched && !amountInput.value && !get('[data-screen="form"]').hidden;
-    if (!canFill()) return;
+    const current = () => version === scanVersion && photo === image && !submitting && !get('[data-screen="form"]').hidden;
+    const canFillAmount = () => !amountTouched && (!amountInput.value || scannedAmount === amountInput.value);
+    const canFillDate = () => !editing && !dateTouched && (!dateInput.value || dateInput.value === today() || scannedDate === dateInput.value);
+    if (!image || !current() || (!retry && !canFillAmount() && !canFillDate())) return;
+    scanAgain.disabled = true;
     setMessage(scanStatus, '正在讀取收據金額…');
     scanQueue = scanQueue.then(async () => {
-      if (!canFill()) return;
+      if (!current()) return;
       let worker;
       try {
         worker = await getOcrWorker();
-        if (!canFill()) return;
-        const {data} = await worker.recognize(image, {rotateAuto: true});
-        if (!canFill()) return;
-        const amount = findReceiptTotal(data.text);
-        if (!amount) {
-          setMessage(scanStatus, '找不到明確的合計金額，請手動輸入。');
-          return;
+        if (!current()) return;
+        let amount = null, date = null;
+        for (const enhanced of (retry ? [true, false] : [false, true])) {
+          const canvas = await makeScanImage(image, enhanced);
+          if (!current()) return;
+          await worker.setParameters({tessedit_pageseg_mode: enhanced ? '11' : '6'});
+          const {data} = await worker.recognize(canvas, {rotateAuto: true}, {text:true, blocks:true});
+          canvas.width = canvas.height = 1;
+          if (!current()) return;
+          amount ??= findReceiptTotal(data);
+          date ??= findReceiptDate(data.text);
+          if ((amount || !canFillAmount()) && (date || !canFillDate())) break;
         }
-        amountInput.value = amount;
-        setMessage(scanStatus, '已讀取金額，請核對收據。');
-        autosaveDraft();
+        const applyAmount = Boolean(amount && canFillAmount());
+        const applyDate = Boolean(date && canFillDate());
+        if (applyAmount) amountInput.value = scannedAmount = amount;
+        if (applyDate) dateInput.value = scannedDate = date;
+        if (applyAmount || applyDate) autosaveDraft();
+        const result = applyAmount && applyDate ? '已讀取金額和日期，請核對收據。'
+          : applyAmount ? '已讀取金額，請核對收據。'
+          : applyDate ? '已讀取日期，請核對收據。'
+          : canFillAmount() ? '找不到明確的合計金額，請手動輸入。' : '';
+        setMessage(scanStatus, result);
       } catch {
         if (worker) {
           workerPromise = undefined;
           try { await worker.terminate(); } catch {}
         }
-        if (canFill()) setMessage(scanStatus, '暫時無法讀取金額，請手動輸入。');
+        if (current()) setMessage(scanStatus, '暫時無法讀取金額，請手動輸入。');
+      } finally {
+        if (version === scanVersion) scanAgain.disabled = false;
       }
     });
   }
@@ -862,6 +964,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       get('[data-image]').src = photo;
       get('[data-image]').hidden = false;
       cropOpen.hidden = false;
+      scanAgain.hidden = false;
       if (offerCrop) void openCrop();
       scanReceiptAmount(photo);
     };
@@ -875,6 +978,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     input.onchange = () => {
       const files = Array.from(input.files);
       if (!files.length || submitting) return;
+      clearPreviousScan();
       if (editing || batch.length > 1) {
         if (batch.length > 1) batch[batchIndex] = files[0];
         readPhoto(files[0], input.hasAttribute('data-camera'));
