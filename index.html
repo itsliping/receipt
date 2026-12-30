@@ -50,8 +50,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .stub{font:13px/1.45 system-ui,sans-serif;text-align:center;margin:0;overflow-wrap:anywhere}
 #receipt-demo [data-status]:empty,#receipt-demo [data-scan-status]:empty{display:none}
 #receipt-demo .project-list{display:grid;gap:6px;list-style:none;margin:0;padding:0}
-#receipt-demo .project-list button{width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
-#receipt-demo .project-list button[aria-pressed=true]{background:var(--tint);border-color:var(--green)}
+#receipt-demo .project-list li{display:flex;gap:6px;align-items:stretch}
+#receipt-demo .project-list [data-project-choice]{flex:1;min-width:0;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+#receipt-demo .project-list [data-project-remove]{flex:none;min-width:48px;font-size:13px}
+#receipt-demo .project-list [data-project-choice][aria-pressed=true]{background:var(--tint);border-color:var(--green)}
 #receipt-demo .project-list strong,#receipt-demo .project-list small{display:block;overflow-wrap:anywhere}
 #receipt-demo .danger{color:light-dark(#a02724,#ffaba7)}
 #receipt-demo .check-all{display:flex;gap:8px;align-items:center;min-height:44px}
@@ -172,6 +174,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "單據所屬項目：{0}": "Receipt project: {0}",
   "請輸入項目名稱。": "Enter a project name.",
   "無法建立項目，請重試。": "Could not create the project. Try again.",
+  "刪除項目 {0}": "Delete project {0}",
+  "確定刪除「{0}」？這個項目的 {1} 張已儲存單據會移到「未分項目」。": "Delete ‘{0}’? Its {1} saved receipts will move to Unassigned.",
+  "該項目的未完成草稿也會移到「未分項目」。": "The project’s unfinished draft will also move to Unassigned.",
+  "「未分項目」已有草稿。繼續會刪除此項目的未完成草稿。": "Unassigned already has a draft. Continuing will delete this project’s unfinished draft.",
+  "已刪除「{0}」，並移動 {1} 張單據。": "Deleted ‘{0}’ and moved {1} receipts to Unassigned.",
+  "無法刪除項目，請重試。": "Could not delete the project. Try again.",
   "＋ 新增单据": "+ Add receipt",
   "继续填写草稿": "Continue draft",
   "删除草稿": "Delete draft",
@@ -363,6 +371,15 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
         button.append(check);
       }
       row.append(button);
+      if (project.id) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'danger';
+        remove.dataset.projectRemove = project.id;
+        remove.setAttribute('aria-label', t('刪除項目 {0}', project.name));
+        remove.textContent = t('删除');
+        row.append(remove);
+      }
       return row;
     }));
     setProjectOptions(receiptProjectSelect, receiptProjectSelect.value);
@@ -388,7 +405,55 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     updateDraftActions();
     renderList();
   }
+  async function deleteProject(id) {
+    const project = projects.get(id);
+    if (!project) return;
+    const receipts = records.filter(record => record.projectId === id);
+    const key = draftPrefix + ':' + id;
+    const projectDraft = drafts.get(key);
+    const canMoveDraft = projectDraft && !drafts.has(draftPrefix);
+    let message = t('確定刪除「{0}」？這個項目的 {1} 張已儲存單據會移到「未分項目」。', project.name, receipts.length);
+    if (projectDraft) message += '\n\n' + t(canMoveDraft
+      ? '該項目的未完成草稿也會移到「未分項目」。'
+      : '「未分項目」已有草稿。繼續會刪除此項目的未完成草稿。');
+    if (!window.confirm(message)) return;
+    const screen = get('[data-screen="list"]');
+    screen.inert = true;
+    try {
+      await draftWrite.catch(() => {});
+      const moved = receipts.map(record => ({...record, projectId:'', selected:false}));
+      const movedDraft = canMoveDraft ? {...projectDraft, id:draftPrefix, destinationProject:''} : null;
+      const reassignedDrafts = Array.from(drafts.values()).filter(item => item.id !== key && item.destinationProject === id)
+        .map(item => ({...item, destinationProject:''}));
+      await writeRecords(store => {
+        moved.forEach(record => store.put(record));
+        reassignedDrafts.forEach(item => store.put(item));
+        if (movedDraft) store.put(movedDraft);
+        store.delete(key);
+        store.delete(id);
+      });
+      receipts.forEach(record => { record.projectId = ''; record.selected = false; });
+      projects.delete(id);
+      setDraft(null, key);
+      reassignedDrafts.forEach(item => setDraft(item, item.id));
+      if (movedDraft) setDraft(movedDraft, draftPrefix);
+      if (activeProject === id) switchProject('');
+      else {
+        renderProjectControls();
+        updateDraftActions();
+        renderList();
+      }
+      claimDetails.delete(id);
+      setMessage(get('[data-status]'), '已刪除「{0}」，並移動 {1} 張單據。', project.name, moved.length);
+    } catch {
+      setMessage(get('[data-status]'), '無法刪除項目，請重試。');
+    } finally {
+      screen.inert = false;
+    }
+  }
   projectList.onclick = event => {
+    const remove = event.target.closest('[data-project-remove]');
+    if (remove) { void deleteProject(remove.dataset.projectRemove); return; }
     const button = event.target.closest('[data-project-choice]');
     if (!button || button.dataset.projectChoice === activeProject || get('[data-add]').disabled) return;
     switchProject(button.dataset.projectChoice);
