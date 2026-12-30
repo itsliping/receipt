@@ -11,8 +11,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   #receipt-demo .phone{max-width:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
   #receipt-demo header,#receipt-demo button,#receipt-demo [data-screen=pdf] > .row,#receipt-demo [data-claim-title-field],#receipt-demo [data-claim-date-field],#receipt-demo [data-project-field],#receipt-demo [data-petty-field]{display:none}
   #receipt-demo .attachment-page{break-before:page;break-inside:avoid;border:0;padding:0}
-  #receipt-demo .attachment-grid img{width:100%;height:96mm;object-fit:contain}
-  #receipt-demo .attachment-page.single-row img{height:145mm}
+  @page{size:A4;margin:10mm}
+  #receipt-demo section[data-screen=pdf]{padding:0}
+  #receipt-demo .attachment-page .attachment-grid{gap:5mm}
+  #receipt-demo .attachment-page .attachment-grid img{width:100%;height:246mm;max-height:none;object-fit:contain}
+  #receipt-demo .attachment-page.stacked .attachment-grid img{height:119mm}
   #receipt-demo figure{break-inside:avoid}
 }
 
@@ -40,9 +43,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .field input,#receipt-demo select{width:100%;min-width:0;min-height:42px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px}
 #receipt-demo [data-claim-title]{overflow-wrap:anywhere}
 #receipt-demo .paper{display:grid;gap:10px;border:1px solid var(--line);border-radius:10px;padding:13px}
-#receipt-demo .attachment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#receipt-demo .attachment-grid img{width:100%;aspect-ratio:3/4;object-fit:contain}
-#receipt-demo .stub{font:13px/1.55 ui-monospace,monospace;text-align:center;background:var(--tint);margin:0;padding:10px;border-radius:5px}
+#receipt-demo .paper.attachment-page{border:0;padding:0}
+#receipt-demo .attachment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#receipt-demo .attachment-page.solo .attachment-grid,#receipt-demo .attachment-page.stacked .attachment-grid{grid-template-columns:minmax(0,1fr)}
+#receipt-demo .attachment-grid img{width:100%;height:auto;object-fit:contain;margin:0 auto 5px}
+#receipt-demo .stub{font:13px/1.45 system-ui,sans-serif;text-align:center;margin:0;overflow-wrap:anywhere}
 #receipt-demo [data-status]:empty,#receipt-demo [data-scan-status]:empty{display:none}
 #receipt-demo .project-picker{flex:1}
 #receipt-demo [data-project-controls]{align-items:end}
@@ -1092,6 +1097,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     get('[data-petty-result-amount]').textContent = money(settlement.amount);
   }
   pettyInput.addEventListener('input', updatePettyCash);
+  const attachmentsPerPage = 2;
+  function attachmentLayout(images) {
+    if (images.length === 1) return 'solo';
+    return images.every(image => image.naturalHeight > image.naturalWidth) ? 'side-by-side' : 'stacked';
+  }
   const deleteClaim = get('[data-delete-claim]');
   let printedReceipts = [];
   get('[data-preview]').onclick = () => {
@@ -1112,10 +1122,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     get('[data-pdf-total]').textContent = money(sum(items));
     updatePettyCash();
     const attachmentPages = [];
-    for (let offset = 0; offset < items.length; offset += 4) {
+    for (let offset = 0; offset < items.length; offset += attachmentsPerPage) {
       const page = document.createElement('div');
-      const pageItems = items.slice(offset, offset + 4);
-      page.className = 'paper attachment-page' + (pageItems.length <= 2 ? ' single-row' : '');
+      const pageItems = items.slice(offset, offset + attachmentsPerPage);
+      page.className = 'paper attachment-page' + (pageItems.length === 1 ? ' solo' : '');
       const heading = document.createElement('h3');
       heading.textContent = t('附件 · 单据照片');
       const grid = document.createElement('div');
@@ -1128,6 +1138,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
         const title = item.category === '电话费' && language === 'en' ? t('电话费附件') : categoryLabel(item.category);
         caption.textContent = number + ' · ' + title;
         const image = document.createElement('img');
+        image.addEventListener('load', () => {
+          const images = Array.from(grid.querySelectorAll('img'));
+          if (!images.length || images.some(img => !img.naturalWidth)) return;
+          page.className = 'paper attachment-page ' + attachmentLayout(images);
+        });
         image.src = item.photo;
         image.alt = t('单据照片预览') + ' · ' + number;
         figure.append(image, caption);
@@ -1229,10 +1244,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     append('%PDF-1.4\n');
     object(1, ['<< /Type /Catalog /Pages 2 0 R >>']);
     object(2, ['<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ') + '] >>']);
-    pages.forEach((jpeg, i) => {
+    pages.forEach(({jpeg, width, height}, i) => {
       const page = 3 + i * 3, image = page + 1, content = page + 2;
       object(page, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Photo ' + image + ' 0 R >> >> /Contents ' + content + ' 0 R >>']);
-      object(image, ['<< /Type /XObject /Subtype /Image /Width ' + pageWidth + ' /Height ' + pageHeight + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.byteLength + ' >>\nstream\n', jpeg, '\nendstream']);
+      object(image, ['<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.byteLength + ' >>\nstream\n', jpeg, '\nendstream']);
       const commands = 'q 595.28 0 0 841.89 0 0 cm /Photo Do Q\n';
       object(content, ['<< /Length ' + commands.length + ' >>\nstream\n' + commands + 'endstream']);
     });
@@ -1264,8 +1279,9 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     }
     function finish() {
       text(String(pages.length + 1), pageWidth - margin, pageHeight - 55, 23, false, 'right');
-      const data = canvas.toDataURL('image/jpeg', .90).split(',')[1];
-      pages.push(Uint8Array.from(atob(data), character => character.charCodeAt(0)));
+      const data = canvas.toDataURL('image/jpeg', .94).split(',')[1];
+      const jpeg = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+      pages.push({jpeg, width: canvas.width, height: canvas.height});
     }
     function line(y) {
       ctx.fillStyle = '#d5e4dc';
@@ -1306,21 +1322,29 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       y += 35;
     }
     finish();
-    for (let offset = 0; offset < figures.length; offset += 4) {
-      const chunk = figures.slice(offset, offset + 4);
-      start(t('附件 · 单据照片'));
-      const gap = 28, cellWidth = (pageWidth - 2 * margin - gap) / 2;
-      const cellHeight = chunk.length <= 2 ? 1310 : 690;
-      chunk.forEach((figure, i) => {
-        const x = margin + i % 2 * (cellWidth + gap);
-        const top = 185 + Math.floor(i / 2) * (cellHeight + gap);
-        const image = figure.querySelector('img');
-        const scale = Math.min((cellWidth - 24) / image.naturalWidth, (cellHeight - 70) / image.naturalHeight);
-        const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
-        ctx.fillStyle = '#edf5eb';
-        ctx.fillRect(x, top, cellWidth, h + 62);
-        ctx.drawImage(image, x + (cellWidth - w) / 2, top + 12, w, h);
-        text(figure.querySelector('figcaption').textContent, x + cellWidth / 2, top + h + 44, 23, false, 'center', cellWidth - 24);
+    canvas.width = Math.round(pageWidth * 1.4);
+    canvas.height = Math.round(pageHeight * 1.4);
+    ctx.setTransform(canvas.width / pageWidth, 0, 0, canvas.height / pageHeight, 0, 0);
+    for (let offset = 0; offset < figures.length; offset += attachmentsPerPage) {
+      const chunk = figures.slice(offset, offset + attachmentsPerPage);
+      const images = chunk.map(figure => figure.querySelector('img'));
+      const layout = attachmentLayout(images);
+      const columns = layout === 'side-by-side' ? 2 : 1;
+      const rows = layout === 'stacked' ? 2 : 1;
+      const side = 48, gap = 24, imageTop = 133;
+      const cellWidth = (pageWidth - 2 * side - (columns - 1) * gap) / columns;
+      const cellHeight = (pageHeight - imageTop - 82 - (rows - 1) * gap) / rows;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, pageWidth, pageHeight);
+      text(t('附件 · 单据照片'), side, 92, 34, true);
+      images.forEach((image, i) => {
+        const x = side + (i % columns) * (cellWidth + gap);
+        const top = imageTop + Math.floor(i / columns) * (cellHeight + gap);
+        const scale = Math.min(cellWidth / image.naturalWidth, (cellHeight - 39) / image.naturalHeight);
+        const width = image.naturalWidth * scale;
+        const height = image.naturalHeight * scale;
+        ctx.drawImage(image, x + (cellWidth - width) / 2, top, width, height);
+        text(chunk[i].querySelector('figcaption').textContent, x + cellWidth / 2, top + height + 29, 23, false, 'center', cellWidth);
       });
       finish();
     }
