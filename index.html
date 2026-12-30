@@ -712,7 +712,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     try {
       await cropImage.decode();
       if (photo !== source || get('[data-screen="form"]').hidden || cropDialog.open) return;
-      Object.values(cropEdges).forEach(input => { input.value = 0; });
+      cropBounds = {left:0, top:0, right:1, bottom:1};
+      cropDrag = undefined;
       updateCropFrame();
       cropError.hidden = true;
       cropDialog.showModal();
@@ -731,10 +732,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     try {
       const width = cropImage.naturalWidth;
       const height = cropImage.naturalHeight;
-      const x = Math.round(width * Number(cropEdges.left.value) / 100);
-      const y = Math.round(height * Number(cropEdges.top.value) / 100);
-      const right = Math.round(width * (100 - Number(cropEdges.right.value)) / 100);
-      const bottom = Math.round(height * (100 - Number(cropEdges.bottom.value)) / 100);
+      const x = Math.round(width * cropBounds.left);
+      const y = Math.round(height * cropBounds.top);
+      const right = Math.round(width * cropBounds.right);
+      const bottom = Math.round(height * cropBounds.bottom);
       const cropWidth = Math.max(1, right - x);
       const cropHeight = Math.max(1, bottom - y);
       const scale = Math.min(1, 3200 / Math.max(cropWidth, cropHeight));
@@ -1080,6 +1081,9 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     switcher.lang = language === 'en' ? 'zh-Hans' : 'en';
     root.querySelectorAll('[data-text]').forEach(node => { node.textContent = t(node.dataset.text); });
     get('[data-image]').alt = t('单据照片预览');
+    cropFrame.querySelectorAll('[data-corner]').forEach(button => {
+      button.setAttribute('aria-label', t(cornerLabels[button.dataset.corner]));
+    });
     newCategory.placeholder = t('例如停车费');
     get('[data-form-title]').textContent = t(editing ? '修改单据' : '新增单据');
     get('[data-photo-label]').textContent = t('收据照片');
