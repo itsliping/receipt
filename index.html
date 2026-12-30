@@ -49,8 +49,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .attachment-grid img{width:100%;height:auto;object-fit:contain;margin:0 auto 5px}
 #receipt-demo .stub{font:13px/1.45 system-ui,sans-serif;text-align:center;margin:0;overflow-wrap:anywhere}
 #receipt-demo [data-status]:empty,#receipt-demo [data-scan-status]:empty{display:none}
-#receipt-demo .project-picker{flex:1}
-#receipt-demo [data-project-controls]{align-items:end}
+#receipt-demo .project-list{display:grid;gap:6px;list-style:none;margin:0;padding:0}
+#receipt-demo .project-list button{width:100%;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+#receipt-demo .project-list button[aria-pressed=true]{background:var(--tint);border-color:var(--green)}
+#receipt-demo .project-list strong,#receipt-demo .project-list small{display:block;overflow-wrap:anywhere}
 #receipt-demo .danger{color:light-dark(#a02724,#ffaba7)}
 #receipt-demo .check-all{display:flex;gap:8px;align-items:center;min-height:44px}
 #receipt-demo dialog{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink)}
@@ -69,9 +71,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><button type="button" data-language lang="en">English</button></div></header>
 <section data-screen="list" class="stack">
 <div class="row"><h2 data-text="我的单据">我的单据</h2><button type="button" class="main cursor-interaction" data-add data-text="＋ 新增单据">＋ 新增单据</button></div>
-<div class="row" data-project-controls>
-<label class="field project-picker"><span data-text="工作項目">工作項目</span><select data-active-project disabled></select></label>
-<button type="button" data-new-project disabled data-text="＋ 新增項目">＋ 新增項目</button>
+<div class="stack" data-project-controls>
+<div class="row"><h3 id="project-list-title" data-text="工作項目">工作項目</h3>
+<button type="button" data-new-project disabled data-text="＋ 新增項目">＋ 新增項目</button></div>
+<ul class="project-list" data-project-list aria-labelledby="project-list-title"></ul>
 </div>
 <div class="row" data-draft-actions hidden>
 <button type="button" data-resume data-text="继续填写草稿">继续填写草稿</button>
@@ -323,7 +326,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const projectReceipts = () => records.filter(record => (record.projectId ?? '') === activeProject)
     .sort((first, second) => String(first.date ?? '').localeCompare(String(second.date ?? '')) || first.id - second.id);
   const selected = () => projectReceipts().filter(record => record.selected);
-  const activeProjectSelect = get('[data-active-project]');
+  const projectList = get('[data-project-list]');
   const receiptProjectSelect = form.elements.receiptProject;
   function projectLabel(id) {
     const project = projects.get(id);
@@ -336,7 +339,32 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     select.value = projects.has(value) ? value : '';
   }
   function renderProjectControls() {
-    setProjectOptions(activeProjectSelect, activeProject);
+    const choices = [...projects.values(), {id:'', name:t('未分項目'), client:''}];
+    projectList.replaceChildren(...choices.map(project => {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.projectChoice = project.id;
+      button.setAttribute('aria-pressed', String(project.id === activeProject));
+      const label = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = project.name;
+      label.append(name);
+      if (project.client) {
+        const client = document.createElement('small');
+        client.textContent = project.client;
+        label.append(client);
+      }
+      button.append(label);
+      if (project.id === activeProject) {
+        const check = document.createElement('span');
+        check.setAttribute('aria-hidden', 'true');
+        check.textContent = '✓';
+        button.append(check);
+      }
+      row.append(button);
+      return row;
+    }));
     setProjectOptions(receiptProjectSelect, receiptProjectSelect.value);
     get('[data-form-project]').textContent = t('單據所屬項目：{0}', projectLabel(activeProject));
   }
@@ -360,7 +388,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     updateDraftActions();
     renderList();
   }
-  activeProjectSelect.onchange = () => switchProject(activeProjectSelect.value);
+  projectList.onclick = event => {
+    const button = event.target.closest('[data-project-choice]');
+    if (!button || button.dataset.projectChoice === activeProject || get('[data-add]').disabled) return;
+    switchProject(button.dataset.projectChoice);
+    projectList.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
   const projectDialog = get('[data-project-dialog]');
   const projectForm = get('[data-project-form]');
   const projectError = get('[data-project-error]');
@@ -1426,7 +1459,6 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     let savedProject = '';
     try { savedProject = localStorage.getItem('receipt-active-project') ?? ''; } catch {}
     switchProject(savedProject);
-    activeProjectSelect.disabled = false;
     get('[data-new-project]').disabled = false;
     get('[data-add]').disabled = false;
   }).catch(() => {
