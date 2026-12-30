@@ -669,7 +669,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       await draftWrite.catch(() => {});
       await writeRecords(store => store.delete(key));
       setDraft(null, key);
-      updateDraftActions();
+      renderList();
     } catch {
       setMessage(get('[data-status]'), '草稿未能删除，请重试。');
     }
@@ -1533,9 +1533,9 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     }
     let savedProject = '';
     try { savedProject = localStorage.getItem('receipt-active-project') ?? ''; } catch {}
+    projectsReady = true;
     switchProject(savedProject);
     get('[data-new-project]').disabled = false;
-    get('[data-add]').disabled = false;
   }).catch(() => {
     setMessage(get('[data-status]'), '此浏览器无法读取本机单据储存。');
   });
