@@ -44,6 +44,15 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .attachment-grid img{width:100%;aspect-ratio:3/4;object-fit:contain}
 #receipt-demo .stub{font:13px/1.55 ui-monospace,monospace;text-align:center;background:var(--tint);margin:0;padding:10px;border-radius:5px}
 #receipt-demo [data-status]:empty{display:none}
+#receipt-demo .danger{color:light-dark(#a02724,#ffaba7)}
+#receipt-demo .check-all{display:flex;gap:8px;align-items:center;min-height:44px}
+#receipt-demo dialog{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink)}
+#receipt-demo dialog::backdrop{background:#0009}
+#receipt-demo .crop-preview{position:relative;margin:auto;overflow:hidden;max-width:100%}
+#receipt-demo .crop-preview img{margin:0;max-width:100%;max-height:43vh;height:auto}
+#receipt-demo .crop-frame{position:absolute;border:2px solid white;box-shadow:0 0 0 1000px #0009;pointer-events:none}
+#receipt-demo .crop-edges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#receipt-demo .crop-edges input{width:100%;margin:0;accent-color:var(--green)}
 </style>
 <div class="phone">
 <header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><button type="button" data-language lang="en">English</button></div></header>
@@ -54,6 +63,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <button type="button" data-discard data-text="删除草稿">删除草稿</button>
 </div>
 <p class="soft" data-text="勾选这次要交的单据">勾选这次要交的单据</p>
+<div class="row" data-selection-tools hidden>
+<label class="check-all"><input type="checkbox" data-select-all><span data-text="全選">全選</span></label>
+<button type="button" class="danger" data-delete-selected data-text="刪除已選" disabled>刪除已選</button>
+</div>
 <div data-list></div>
 <div class="summary stack" aria-live="polite"><div data-subtotals></div><div class="row"><span data-count></span><strong data-total></strong></div></div>
 <button type="button" class="main wide cursor-interaction" data-preview data-text="预览报销 PDF">预览报销 PDF</button>
@@ -65,7 +78,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <form class="stack">
 <div class="photo stack"><span data-photo-label>收据照片</span><label><span data-text="拍照">拍照</span> <input type="file" accept="image/*" capture="environment" data-camera></label>
 <label><span data-text="上传照片（可多选）">上传照片（可多选）</span> <input type="file" accept="image/*" multiple data-upload></label>
-<img data-image hidden alt="单据照片预览"></div>
+<img data-image hidden alt="单据照片预览">
+<button type="button" data-crop-open data-text="裁切照片" hidden>裁切照片</button></div>
 <label class="field"><span data-text="金额（RM）">金额（RM）</span><input name="amount" type="number" inputmode="decimal" required step="0.01" min="0.01" placeholder="0.00"></label>
 <label class="field"><span data-text="单据类型">单据类型</span><select name="category" required></select></label>
 <label class="field" data-new-category hidden><span data-text="新类型名称">新类型名称</span><input name="newCategory" maxlength="24" placeholder="例如停车费"></label>
@@ -90,6 +104,24 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <button type="button" class="wide" data-delete-claim data-text="刪除本次單據" hidden>刪除本次單據</button>
 </section>
 </div>
+<dialog data-crop-dialog aria-labelledby="crop-receipt-title">
+<div class="stack">
+<h2 id="crop-receipt-title" data-text="裁切照片">裁切照片</h2>
+<p class="soft" data-text="移動滑桿，保留框線內的收據。">移動滑桿，保留框線內的收據。</p>
+<div class="crop-preview"><img data-crop-image alt=""><div class="crop-frame" data-crop-frame></div></div>
+<div class="crop-edges">
+<label><span data-text="左邊">左邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="left"></label>
+<label><span data-text="右邊">右邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="right"></label>
+<label><span data-text="上邊">上邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="top"></label>
+<label><span data-text="下邊">下邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="bottom"></label>
+</div>
+<p data-crop-status role="alert" hidden></p>
+<div class="row">
+<button type="button" data-crop-cancel data-text="取消">取消</button>
+<button type="button" class="main" data-crop-apply data-text="套用裁切">套用裁切</button>
+</div>
+</div>
+</dialog>
 <script>
 (() => {
   const root = document.getElementById('receipt-demo');
@@ -116,6 +148,19 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "{0} – 费用报销": "{0} – Expense Claim",
   "报销标题": "Claim title",
   "提交日期": "Submission date",
+  "全選": "Select all",
+  "刪除已選": "Delete selected",
+  "確定刪除已選的 {0} 張單據和 App 裡的照片？此操作無法復原。": "Permanently delete the {0} selected receipts and their photos from the app?",
+  "已刪除 {0} 張單據": "Deleted {0} selected receipts",
+  "裁切照片": "Crop photo",
+  "移動滑桿，保留框線內的收據。": "Adjust the sliders to keep the receipt inside the frame.",
+  "左邊": "Left",
+  "右邊": "Right",
+  "上邊": "Top",
+  "下邊": "Bottom",
+  "取消": "Cancel",
+  "套用裁切": "Apply crop",
+  "無法裁切這張照片，請重試。": "Could not crop this photo. Try again.",
   "已領備用金（RM，選填）": "Petty Cash received (RM, optional)",
   "已領備用金": "Petty Cash received",
   "公司需補付": "Reimbursement due",
@@ -263,6 +308,28 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     categorySelect.value = value;
     syncCategoryField();
   }
+  const selectAll = get('[data-select-all]');
+  const deleteSelected = get('[data-delete-selected]');
+  selectAll.onchange = () => {
+    records.forEach(record => { record.selected = selectAll.checked; });
+    get('[data-list]').querySelectorAll('[data-select]').forEach(input => { input.checked = selectAll.checked; });
+    syncGroupSelection();
+    update();
+  };
+  deleteSelected.onclick = async () => {
+    const ids = new Set(selected().map(record => record.id));
+    if (!ids.size || !window.confirm(t('確定刪除已選的 {0} 張單據和 App 裡的照片？此操作無法復原。', ids.size))) return;
+    const list = get('[data-screen="list"]');
+    list.inert = true;
+    try {
+      await removeReceipts(ids);
+      setMessage(get('[data-status]'), '已刪除 {0} 張單據', ids.size);
+    } catch {
+      setMessage(get('[data-status]'), '单据未能删除，请重试。');
+    } finally {
+      list.inert = false;
+    }
+  };
   const update = () => {
     const items = selected();
     get('[data-count]').textContent = t('已选 {0} 张 · 总额', items.length);
@@ -271,6 +338,10 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       '<div class="row"><small>' + escapeText(t('{0}小计', categoryLabel(group.category))) + '</small><span>' + money(sum(group.items)) + '</span></div>'
     ).join('');
     get('[data-preview]').disabled = !items.length;
+    get('[data-selection-tools]').hidden = !records.length;
+    selectAll.checked = records.length > 0 && items.length === records.length;
+    selectAll.indeterminate = items.length > 0 && items.length < records.length;
+    deleteSelected.disabled = !items.length;
   };
   function syncGroupSelection() {
     get('[data-list]').querySelectorAll('[data-group]').forEach(input => {
@@ -317,6 +388,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     get('[data-photo-label]').textContent = t('收据照片');
     get('[data-image]').src = photo;
     get('[data-image]').hidden = !photo;
+    cropOpen.hidden = !photo;
     get('[data-error]').hidden = true;
     show('form');
   };
@@ -444,11 +516,83 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   form.addEventListener('change', event => {
     if (event.target === categorySelect) autosaveDraft();
   });
-  function readPhoto(file) {
+  const cropOpen = get('[data-crop-open]');
+  const cropDialog = get('[data-crop-dialog]');
+  const cropImage = get('[data-crop-image]');
+  const cropFrame = get('[data-crop-frame]');
+  const cropApply = get('[data-crop-apply]');
+  const cropError = get('[data-crop-status]');
+  const cropEdges = Object.fromEntries(Array.from(cropDialog.querySelectorAll('[data-crop-edge]'),
+    input => [input.dataset.cropEdge, input]));
+  function updateCropFrame() {
+    Object.entries(cropEdges).forEach(([side, input]) => { cropFrame.style[side] = input.value + '%'; });
+  }
+  for (const [side, opposite] of [['left','right'], ['right','left'], ['top','bottom'], ['bottom','top']]) {
+    cropEdges[side].addEventListener('input', () => {
+      cropEdges[side].value = Math.min(Number(cropEdges[side].value), 95 - Number(cropEdges[opposite].value));
+      updateCropFrame();
+    });
+  }
+  async function openCrop() {
+    const source = photo;
+    if (!source || submitting || cropDialog.open) return;
+    cropImage.src = source;
+    try {
+      await cropImage.decode();
+      if (photo !== source || get('[data-screen="form"]').hidden || cropDialog.open) return;
+      Object.values(cropEdges).forEach(input => { input.value = 0; });
+      updateCropFrame();
+      cropError.hidden = true;
+      cropDialog.showModal();
+    } catch {
+      setMessage(formError, '無法裁切這張照片，請重試。');
+      formError.hidden = false;
+    }
+  }
+  cropOpen.onclick = openCrop;
+  get('[data-crop-cancel]').onclick = () => cropDialog.close();
+  cropApply.onclick = async () => {
+    if (cropApply.disabled) return;
+    cropApply.disabled = true;
+    cropError.hidden = true;
+    const source = photo;
+    try {
+      const width = cropImage.naturalWidth;
+      const height = cropImage.naturalHeight;
+      const x = Math.round(width * Number(cropEdges.left.value) / 100);
+      const y = Math.round(height * Number(cropEdges.top.value) / 100);
+      const right = Math.round(width * (100 - Number(cropEdges.right.value)) / 100);
+      const bottom = Math.round(height * (100 - Number(cropEdges.bottom.value)) / 100);
+      const cropWidth = Math.max(1, right - x);
+      const cropHeight = Math.max(1, bottom - y);
+      const scale = Math.min(1, 3200 / Math.max(cropWidth, cropHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(cropWidth * scale));
+      canvas.height = Math.max(1, Math.round(cropHeight * scale));
+      const painter = canvas.getContext('2d', {alpha: false});
+      painter.fillStyle = '#fff';
+      painter.fillRect(0, 0, canvas.width, canvas.height);
+      painter.drawImage(cropImage, x, y, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+      const cropped = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
+      if (!cropDialog.open || photo !== source) return;
+      if (!cropped) throw new Error('Could not encode cropped photo');
+      if (batch.length) batch[batchIndex] = cropped;
+      readPhoto(cropped);
+      autosaveDraft();
+      cropDialog.close();
+    } catch {
+      setMessage(cropError, '無法裁切這張照片，請重試。');
+      cropError.hidden = false;
+    } finally {
+      cropApply.disabled = false;
+    }
+  };
+  function readPhoto(file, offerCrop = false) {
     activeFile = file;
     photoReader?.abort();
     photo = '';
     get('[data-image]').hidden = true;
+    cropOpen.hidden = true;
     formError.hidden = true;
     const reader = new FileReader();
     photoReader = reader;
@@ -457,6 +601,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       photo = reader.result;
       get('[data-image]').src = photo;
       get('[data-image]').hidden = false;
+      cropOpen.hidden = false;
+      if (offerCrop) void openCrop();
     };
     reader.onerror = () => {
       setMessage(formError, '照片读取失败，请重新选择。');
@@ -470,12 +616,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       if (!files.length || submitting) return;
       if (editing || batch.length > 1) {
         if (batch.length > 1) batch[batchIndex] = files[0];
-        readPhoto(files[0]);
+        readPhoto(files[0], input.hasAttribute('data-camera'));
       } else {
         batch = files;
         batchIndex = 0;
         updateBatchControls();
-        readPhoto(batch[0]);
+        readPhoto(batch[0], input.hasAttribute('data-camera'));
       }
       input.value = '';
       autosaveDraft();
@@ -631,24 +777,28 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     printedReceipts = selected().map(item => item.id);
     deleteClaim.hidden = !printedReceipts.length;
   };
+  async function removeReceipts(ids) {
+    const removesDraft = ids.has(draft?.editId);
+    await draftWrite.catch(() => {});
+    await writeRecords(store => {
+      ids.forEach(id => store.delete(id));
+      if (removesDraft) store.delete(draftKey);
+    });
+    records = records.filter(record => !ids.has(record.id));
+    if (removesDraft) draft = null;
+    printedReceipts = [];
+    deleteClaim.hidden = true;
+    get('[data-pdf-photos]').replaceChildren();
+    updateDraftActions();
+    renderList();
+  }
   deleteClaim.onclick = async () => {
     if (deleteClaim.disabled || !printedReceipts.length) return;
     const ids = new Set(printedReceipts);
     if (!window.confirm(t('確認 PDF 已存好嗎？這會刪除本次的 {0} 張單據和 App 裡的照片。', ids.size))) return;
     deleteClaim.disabled = true;
-    const removesDraft = ids.has(draft?.editId);
     try {
-      await draftWrite.catch(() => {});
-      await writeRecords(store => {
-        ids.forEach(id => store.delete(id));
-        if (removesDraft) store.delete(draftKey);
-      });
-      records = records.filter(record => !ids.has(record.id));
-      if (removesDraft) draft = null;
-      printedReceipts = [];
-      deleteClaim.hidden = true;
-      updateDraftActions();
-      renderList();
+      await removeReceipts(ids);
       show('list');
       setMessage(get('[data-status]'), '已刪除本次的 {0} 張單據', ids.size);
     } catch {
