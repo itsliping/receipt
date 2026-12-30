@@ -44,20 +44,30 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 #receipt-demo .attachment-grid img{width:100%;aspect-ratio:3/4;object-fit:contain}
 #receipt-demo .stub{font:13px/1.55 ui-monospace,monospace;text-align:center;background:var(--tint);margin:0;padding:10px;border-radius:5px}
 #receipt-demo [data-status]:empty{display:none}
+#receipt-demo .project-picker{flex:1}
+#receipt-demo [data-project-controls]{align-items:end}
 #receipt-demo .danger{color:light-dark(#a02724,#ffaba7)}
 #receipt-demo .check-all{display:flex;gap:8px;align-items:center;min-height:44px}
 #receipt-demo dialog{width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink)}
 #receipt-demo dialog::backdrop{background:#0009}
 #receipt-demo .crop-preview{position:relative;margin:auto;overflow:hidden;max-width:100%}
 #receipt-demo .crop-preview img{margin:0;max-width:100%;max-height:43vh;height:auto}
-#receipt-demo .crop-frame{position:absolute;border:2px solid white;box-shadow:0 0 0 1000px #0009;pointer-events:none}
-#receipt-demo .crop-edges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#receipt-demo .crop-edges input{width:100%;margin:0;accent-color:var(--green)}
+#receipt-demo .crop-frame{position:absolute;border:2px solid white;box-shadow:0 0 0 1000px #0009;touch-action:none;cursor:move}
+#receipt-demo .crop-frame button{position:absolute;width:32px;height:32px;min-height:0;padding:0;background:transparent;border:0;border-radius:0;touch-action:none}
+#receipt-demo .crop-frame button::after{content:"";position:absolute;width:15px;height:15px;border:3px solid white;inset:0;border-radius:3px;margin:auto}
+#receipt-demo [data-corner="tl"]{top:0;left:0;cursor:nwse-resize}
+#receipt-demo [data-corner="tr"]{top:0;right:0;cursor:nesw-resize}
+#receipt-demo [data-corner="bl"]{bottom:0;left:0;cursor:nesw-resize}
+#receipt-demo [data-corner="br"]{bottom:0;right:0;cursor:nwse-resize}
 </style>
 <div class="phone">
 <header><strong data-text="拍摄单据">拍摄单据</strong><div class="row"><button type="button" data-language lang="en">English</button></div></header>
 <section data-screen="list" class="stack">
 <div class="row"><h2 data-text="我的单据">我的单据</h2><button type="button" class="main cursor-interaction" data-add data-text="＋ 新增单据">＋ 新增单据</button></div>
+<div class="row" data-project-controls>
+<label class="field project-picker"><span data-text="工作項目">工作項目</span><select data-active-project disabled></select></label>
+<button type="button" data-new-project disabled data-text="＋ 新增項目">＋ 新增項目</button>
+</div>
 <div class="row" data-draft-actions hidden>
 <button type="button" data-resume data-text="继续填写草稿">继续填写草稿</button>
 <button type="button" data-discard data-text="删除草稿">删除草稿</button>
@@ -76,6 +86,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <div class="row"><h2 data-form-title>新增单据</h2><button type="button" class="cursor-interaction" data-back data-text="返回">返回</button></div>
 <p data-queue class="soft" aria-live="polite" hidden></p>
 <form class="stack">
+<p class="soft" data-form-project></p>
+<label class="field" data-move-project-field hidden><span data-text="移到項目">移到項目</span><select name="receiptProject"></select></label>
 <div class="photo stack"><span data-photo-label>收据照片</span><label><span data-text="拍照">拍照</span> <input type="file" accept="image/*" capture="environment" data-camera></label>
 <label><span data-text="上传照片（可多选）">上传照片（可多选）</span> <input type="file" accept="image/*" multiple data-upload></label>
 <img data-image hidden alt="单据照片预览">
@@ -104,16 +116,26 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
 <button type="button" class="wide" data-delete-claim data-text="刪除本次單據" hidden>刪除本次單據</button>
 </section>
 </div>
+<dialog data-project-dialog aria-labelledby="new-project-title">
+<form class="stack" data-project-form>
+<h2 id="new-project-title" data-text="新增工作項目">新增工作項目</h2>
+<label class="field"><span data-text="項目名稱">項目名稱</span><input name="projectName" maxlength="80" required></label>
+<label class="field"><span data-text="老闆或公司（選填）">老闆或公司（選填）</span><input name="clientName" maxlength="80"></label>
+<p data-project-error role="alert" hidden></p>
+<div class="row"><button type="button" data-project-cancel data-text="取消">取消</button><button type="submit" class="main" data-text="建立項目">建立項目</button></div>
+</form>
+</dialog>
 <dialog data-crop-dialog aria-labelledby="crop-receipt-title">
 <div class="stack">
 <h2 id="crop-receipt-title" data-text="裁切照片">裁切照片</h2>
-<p class="soft" data-text="移動滑桿，保留框線內的收據。">移動滑桿，保留框線內的收據。</p>
-<div class="crop-preview"><img data-crop-image alt=""><div class="crop-frame" data-crop-frame></div></div>
-<div class="crop-edges">
-<label><span data-text="左邊">左邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="left"></label>
-<label><span data-text="右邊">右邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="right"></label>
-<label><span data-text="上邊">上邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="top"></label>
-<label><span data-text="下邊">下邊</span><input type="range" min="0" max="95" value="0" data-crop-edge="bottom"></label>
+<p class="soft" data-text="拖動四個角裁切，拖框內可移動。">拖動四個角裁切，拖框內可移動。</p>
+<div class="crop-preview" data-crop-preview><img data-crop-image alt="">
+<div class="crop-frame" data-crop-frame>
+<button type="button" data-corner="tl" aria-label="左上角"></button>
+<button type="button" data-corner="tr" aria-label="右上角"></button>
+<button type="button" data-corner="bl" aria-label="左下角"></button>
+<button type="button" data-corner="br" aria-label="右下角"></button>
+</div>
 </div>
 <p data-crop-status role="alert" hidden></p>
 <div class="row">
@@ -129,6 +151,17 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const english = {
   "拍摄单据": "Shoot Receipts",
   "我的单据": "My receipts",
+  "工作項目": "Project",
+  "＋ 新增項目": "+ New project",
+  "新增工作項目": "New project",
+  "項目名稱": "Project name",
+  "老闆或公司（選填）": "Boss or company (optional)",
+  "建立項目": "Create project",
+  "未分項目": "Unassigned",
+  "移到項目": "Move to project",
+  "單據所屬項目：{0}": "Receipt project: {0}",
+  "請輸入項目名稱。": "Enter a project name.",
+  "無法建立項目，請重試。": "Could not create the project. Try again.",
   "＋ 新增单据": "+ Add receipt",
   "继续填写草稿": "Continue draft",
   "删除草稿": "Delete draft",
@@ -153,11 +186,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   "確定刪除已選的 {0} 張單據和 App 裡的照片？此操作無法復原。": "Permanently delete the {0} selected receipts and their photos from the app?",
   "已刪除 {0} 張單據": "Deleted {0} selected receipts",
   "裁切照片": "Crop photo",
-  "移動滑桿，保留框線內的收據。": "Adjust the sliders to keep the receipt inside the frame.",
-  "左邊": "Left",
-  "右邊": "Right",
-  "上邊": "Top",
-  "下邊": "Bottom",
+  "拖動四個角裁切，拖框內可移動。": "Drag the corners to crop. Drag inside the frame to move it.",
+  "左上角": "Top left corner",
+  "右上角": "Top right corner",
+  "左下角": "Bottom left corner",
+  "右下角": "Bottom right corner",
   "取消": "Cancel",
   "套用裁切": "Apply crop",
   "無法裁切這張照片，請重試。": "Could not crop this photo. Try again.",
@@ -237,7 +270,12 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-  const draftKey = "receipt-draft";
+  const draftPrefix = 'receipt-draft';
+  const projects = new Map();
+  const drafts = new Map();
+  const claimDetails = new Map();
+  let activeProject = '';
+  const activeDraftKey = () => activeProject ? draftPrefix + ':' + activeProject : draftPrefix;
   async function writeRecords(action) {
     const database = await db;
     return new Promise((resolve, reject) => {
@@ -256,7 +294,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       request.onerror = () => reject(request.error);
     });
   }
-  const form = get('form');
+  const form = get('[data-screen="form"] form');
   let editing = null;
   let photo = "";
   let photoReader;
@@ -268,7 +306,82 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const show = name => root.querySelectorAll('[data-screen]').forEach(panel => {
     panel.hidden = panel.dataset.screen !== name;
   });
-  const selected = () => records.filter(record => record.selected);
+  const projectReceipts = () => records.filter(record => (record.projectId ?? '') === activeProject);
+  const selected = () => projectReceipts().filter(record => record.selected);
+  const activeProjectSelect = get('[data-active-project]');
+  const receiptProjectSelect = form.elements.receiptProject;
+  function projectLabel(id) {
+    const project = projects.get(id);
+    if (!project) return t('未分項目');
+    return project.client ? project.name + ' · ' + project.client : project.name;
+  }
+  function setProjectOptions(select, value) {
+    select.replaceChildren(new Option(projectLabel(''), ''), ...Array.from(projects.values(),
+      project => new Option(projectLabel(project.id), project.id)));
+    select.value = projects.has(value) ? value : '';
+  }
+  function renderProjectControls() {
+    setProjectOptions(activeProjectSelect, activeProject);
+    setProjectOptions(receiptProjectSelect, receiptProjectSelect.value);
+    get('[data-form-project]').textContent = t('單據所屬項目：{0}', projectLabel(activeProject));
+  }
+  function setDraft(value, key = activeDraftKey()) {
+    if (value) drafts.set(key, value);
+    else drafts.delete(key);
+    if (key === activeDraftKey()) draft = value;
+  }
+  function switchProject(id) {
+    claimDetails.set(activeProject, [projectInput.value, claimTitleInput.value, claimDateInput.value, pettyInput.value]);
+    activeProject = projects.has(id) ? id : '';
+    try { localStorage.setItem('receipt-active-project', activeProject); } catch {}
+    draft = drafts.get(activeDraftKey()) ?? null;
+    [projectInput.value, claimTitleInput.value, claimDateInput.value, pettyInput.value] =
+      claimDetails.get(activeProject) ?? [projects.get(activeProject)?.name ?? '', '', '', ''];
+    printedReceipts = [];
+    deleteClaim.hidden = true;
+    get('[data-pdf-photos]').replaceChildren();
+    setMessage(get('[data-status]'), '');
+    renderProjectControls();
+    updateDraftActions();
+    renderList();
+  }
+  activeProjectSelect.onchange = () => switchProject(activeProjectSelect.value);
+  const projectDialog = get('[data-project-dialog]');
+  const projectForm = get('[data-project-form]');
+  const projectError = get('[data-project-error]');
+  const createProjectButton = projectForm.querySelector('button[type=submit]');
+  get('[data-new-project]').onclick = () => {
+    projectForm.reset();
+    projectError.hidden = true;
+    projectDialog.showModal();
+  };
+  get('[data-project-cancel]').onclick = () => projectDialog.close();
+  projectForm.onsubmit = async event => {
+    event.preventDefault();
+    if (createProjectButton.disabled) return;
+    const name = projectForm.elements.projectName.value.trim();
+    if (!name) {
+      setMessage(projectError, '請輸入項目名稱。');
+      projectError.hidden = false;
+      return;
+    }
+    const project = {
+      id: 'project:' + crypto.randomUUID(), name,
+      client: projectForm.elements.clientName.value.trim()
+    };
+    createProjectButton.disabled = true;
+    try {
+      await writeRecords(store => store.put(project));
+      projects.set(project.id, project);
+      switchProject(project.id);
+      projectDialog.close();
+    } catch {
+      setMessage(projectError, '無法建立項目，請重試。');
+      projectError.hidden = false;
+    } finally {
+      createProjectButton.disabled = false;
+    }
+  };
   const sum = items => items.reduce((total, item) => total + item.cents, 0);
   const defaultCategories = ['交通', '餐饮', '器材', '电话费', '其他'];
   const categoryLabel = category => defaultCategories.includes(category) ? t(category) : category;
@@ -311,7 +424,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const selectAll = get('[data-select-all]');
   const deleteSelected = get('[data-delete-selected]');
   selectAll.onchange = () => {
-    records.forEach(record => { record.selected = selectAll.checked; });
+    projectReceipts().forEach(record => { record.selected = selectAll.checked; });
     get('[data-list]').querySelectorAll('[data-select]').forEach(input => { input.checked = selectAll.checked; });
     syncGroupSelection();
     update();
@@ -338,21 +451,22 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       '<div class="row"><small>' + escapeText(t('{0}小计', categoryLabel(group.category))) + '</small><span>' + money(sum(group.items)) + '</span></div>'
     ).join('');
     get('[data-preview]').disabled = !items.length;
-    get('[data-selection-tools]').hidden = !records.length;
-    selectAll.checked = records.length > 0 && items.length === records.length;
-    selectAll.indeterminate = items.length > 0 && items.length < records.length;
+    const count = projectReceipts().length;
+    get('[data-selection-tools]').hidden = !count;
+    selectAll.checked = count > 0 && items.length === count;
+    selectAll.indeterminate = items.length > 0 && items.length < count;
     deleteSelected.disabled = !items.length;
   };
   function syncGroupSelection() {
     get('[data-list]').querySelectorAll('[data-group]').forEach(input => {
-      const members = records.filter(record => record.category === input.dataset.group);
+      const members = projectReceipts().filter(record => record.category === input.dataset.group);
       const checked = members.filter(record => record.selected).length;
       input.checked = checked === members.length;
       input.indeterminate = checked > 0 && checked < members.length;
     });
   }
   const renderList = () => {
-    get('[data-list]').innerHTML = groups(records).map(group => {
+    get('[data-list]').innerHTML = groups(projectReceipts()).map(group => {
       const label = categoryLabel(group.category);
       const count = group.items.length;
       return '<div class="receipt-group"><div class="row group-title"><label><input type="checkbox" data-group="' +
@@ -381,6 +495,8 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     photoReader?.abort();
     photo = record?.photo ?? "";
     form.reset();
+    setProjectOptions(receiptProjectSelect, record?.projectId ?? activeProject);
+    get('[data-move-project-field]').hidden = !record;
     form.elements.amount.value = record ? (record.cents / 100).toFixed(2) : '';
     setCategoryOptions(record?.category ?? '');
     form.elements.date.value = record?.date ?? new Intl.DateTimeFormat('sv-SE').format(new Date());
@@ -409,6 +525,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     batchIndex = draft.batchIndex ?? 0;
     openForm(records.find(record => record.id === draft.editId) ?? null);
     form.elements.amount.value = draft.amount ?? '';
+    if (draft.destinationProject !== undefined) receiptProjectSelect.value = draft.destinationProject;
     setCategoryOptions(draft.category ?? '');
     newCategory.value = draft.newCategory ?? '';
     if (draft.date !== undefined) form.elements.date.value = draft.date;
@@ -419,10 +536,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   get('[data-resume]').onclick = resumeDraft;
   get('[data-discard]').onclick = async () => {
     if (!window.confirm(t('删除这份未完成的草稿？'))) return;
+    const key = activeDraftKey();
     try {
       await draftWrite.catch(() => {});
-      await writeRecords(store => store.delete(draftKey));
-      draft = null;
+      await writeRecords(store => store.delete(key));
+      setDraft(null, key);
       updateDraftActions();
     } catch {
       setMessage(get('[data-status]'), '草稿未能删除，请重试。');
@@ -445,15 +563,16 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       const receipt = records.find(record => record.id === id);
       if (!receipt || !window.confirm(t('删除这张 {0} 单据（{1}）？', categoryLabel(receipt.category), money(receipt.cents)))) return;
       deleteButton.disabled = true;
+      const key = activeDraftKey();
       const removesDraft = draft?.editId === id;
       try {
         await draftWrite.catch(() => {});
         await writeRecords(store => {
           store.delete(id);
-          if (removesDraft) store.delete(draftKey);
+          if (removesDraft) store.delete(key);
         });
         records = records.filter(record => record.id !== id);
-        if (removesDraft) draft = null;
+        if (removesDraft) setDraft(null, key);
         updateDraftActions();
         renderList();
         setMessage(get('[data-status]'), '单据已删除');
@@ -475,7 +594,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   get('[data-list]').onchange = event => {
     const input = event.target;
     if (input.dataset.group !== undefined) {
-      const members = records.filter(record => record.category === input.dataset.group);
+      const members = projectReceipts().filter(record => record.category === input.dataset.group);
       members.forEach(record => { record.selected = input.checked; });
       input.closest('.receipt-group').querySelectorAll('[data-select]').forEach(checkbox => {
         checkbox.checked = input.checked;
@@ -494,12 +613,13 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   function autosaveDraft() {
     if (submitting) return;
     const snapshot = {
-      id: draftKey, editId: editing?.id, batch: batch.slice(), batchIndex,
+      id: activeDraftKey(), editId: editing?.id, batch: batch.slice(), batchIndex,
+      destinationProject: receiptProjectSelect.value,
       file: activeFile, amount: form.elements.amount.value,
       category: categorySelect.value, newCategory: newCategory.value,
       date: form.elements.date.value
     };
-    draft = snapshot;
+    setDraft(snapshot);
     const status = get('[data-autosave]');
     status.hidden = false;
     setMessage(status, '正在自动保存草稿…');
@@ -514,7 +634,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     if (event.target.type !== 'file' && event.target !== categorySelect) autosaveDraft();
   });
   form.addEventListener('change', event => {
-    if (event.target === categorySelect) autosaveDraft();
+    if (event.target === categorySelect || event.target === receiptProjectSelect) autosaveDraft();
   });
   const cropOpen = get('[data-crop-open]');
   const cropDialog = get('[data-crop-dialog]');
@@ -522,17 +642,63 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   const cropFrame = get('[data-crop-frame]');
   const cropApply = get('[data-crop-apply]');
   const cropError = get('[data-crop-status]');
-  const cropEdges = Object.fromEntries(Array.from(cropDialog.querySelectorAll('[data-crop-edge]'),
-    input => [input.dataset.cropEdge, input]));
+  const cropPreview = get('[data-crop-preview]');
+  const cornerLabels = {tl:'左上角', tr:'右上角', bl:'左下角', br:'右下角'};
+  let cropBounds;
+  let cropDrag;
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+
   function updateCropFrame() {
-    Object.entries(cropEdges).forEach(([side, input]) => { cropFrame.style[side] = input.value + '%'; });
+    cropFrame.style.left = cropBounds.left * 100 + '%';
+    cropFrame.style.top = cropBounds.top * 100 + '%';
+    cropFrame.style.right = (1 - cropBounds.right) * 100 + '%';
+    cropFrame.style.bottom = (1 - cropBounds.bottom) * 100 + '%';
   }
-  for (const [side, opposite] of [['left','right'], ['right','left'], ['top','bottom'], ['bottom','top']]) {
-    cropEdges[side].addEventListener('input', () => {
-      cropEdges[side].value = Math.min(Number(cropEdges[side].value), 95 - Number(cropEdges[opposite].value));
-      updateCropFrame();
+  function moveCrop(start, corner, dx, dy) {
+    const next = {...start};
+    if (corner) {
+      if (corner.endsWith('l')) next.left = clamp(start.left + dx, 0, start.right - 0.1);
+      else next.right = clamp(start.right + dx, start.left + 0.1, 1);
+      if (corner.startsWith('t')) next.top = clamp(start.top + dy, 0, start.bottom - 0.1);
+      else next.bottom = clamp(start.bottom + dy, start.top + 0.1, 1);
+    } else {
+      const moveX = clamp(dx, -start.left, 1 - start.right);
+      const moveY = clamp(dy, -start.top, 1 - start.bottom);
+      next.left += moveX;
+      next.right += moveX;
+      next.top += moveY;
+      next.bottom += moveY;
+    }
+    cropBounds = next;
+    updateCropFrame();
+  }
+  cropFrame.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || cropDrag) return;
+    const rect = cropPreview.getBoundingClientRect();
+    cropDrag = {
+      id: event.pointerId, corner: event.target.closest('[data-corner]')?.dataset.corner,
+      x: event.clientX, y: event.clientY, rect, start: cropBounds
+    };
+    cropFrame.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  cropFrame.addEventListener('pointermove', event => {
+    if (!cropDrag || event.pointerId !== cropDrag.id) return;
+    moveCrop(cropDrag.start, cropDrag.corner,
+      (event.clientX - cropDrag.x) / cropDrag.rect.width,
+      (event.clientY - cropDrag.y) / cropDrag.rect.height);
+  });
+  for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    cropFrame.addEventListener(eventName, event => {
+      if (cropDrag?.id === event.pointerId) cropDrag = undefined;
     });
   }
+  cropFrame.addEventListener('keydown', event => {
+    const step = {ArrowLeft:[-0.02,0], ArrowRight:[0.02,0], ArrowUp:[0,-0.02], ArrowDown:[0,0.02]}[event.key];
+    if (!step || !event.target.dataset.corner) return;
+    event.preventDefault();
+    moveCrop(cropBounds, event.target.dataset.corner, ...step);
+  });
   async function openCrop() {
     const source = photo;
     if (!source || submitting || cropDialog.open) return;
@@ -643,9 +809,11 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
       newCategory.reportValidity();
       return;
     }
+    const destination = editing ? receiptProjectSelect.value : activeProject;
     const record = {
+      projectId: destination,
       id: editing?.id ?? Math.max(Date.now(), ...records.slice(0, 1).map(item => item.id + 1)),
-      selected: editing?.selected ?? false,
+      selected: Boolean(editing?.selected) && destination === activeProject,
       cents: Math.round(form.elements.amount.valueAsNumber * 100),
       category,
       date: form.elements.date.value,
@@ -655,17 +823,18 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     saveButton.disabled = true;
     const backButton = get('[data-screen="form"] [data-back]');
     backButton.disabled = true;
+    const key = activeDraftKey();
     try {
       await draftWrite.catch(() => {});
       const nextDraft = batchIndex + 1 < batch.length
-        ? {id: draftKey, batch: batch.slice(), batchIndex: batchIndex + 1}
+        ? {id: key, batch: batch.slice(), batchIndex: batchIndex + 1}
         : null;
       await writeRecords(store => {
         store.put({...record, selected: false});
         if (nextDraft) store.put(nextDraft);
-        else store.delete(draftKey);
+        else store.delete(key);
       });
-      draft = nextDraft;
+      setDraft(nextDraft, key);
       updateDraftActions();
       if (editing) Object.assign(editing, record);
       else records.unshift(record);
@@ -778,14 +947,15 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     deleteClaim.hidden = !printedReceipts.length;
   };
   async function removeReceipts(ids) {
+    const key = activeDraftKey();
     const removesDraft = ids.has(draft?.editId);
     await draftWrite.catch(() => {});
     await writeRecords(store => {
       ids.forEach(id => store.delete(id));
-      if (removesDraft) store.delete(draftKey);
+      if (removesDraft) store.delete(key);
     });
     records = records.filter(record => !ids.has(record.id));
-    if (removesDraft) draft = null;
+    if (removesDraft) setDraft(null, key);
     printedReceipts = [];
     deleteClaim.hidden = true;
     get('[data-pdf-photos]').replaceChildren();
@@ -824,6 +994,7 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
     setCategoryOptions(currentType);
     if (currentType === newCategoryOption) newCategory.value = customType;
     updateBatchControls();
+    renderProjectControls();
     messages.forEach(({key, args}, node) => { node.textContent = t(key, ...args); });
     renderList();
     if (!get('[data-screen="pdf"]').hidden && selected().length) get('[data-preview]').onclick();
@@ -1021,10 +1192,16 @@ body{margin:0;background:light-dark(#edf5eb,#101d18);color-scheme:light dark}
   get('[data-add]').disabled = true;
   renderLanguage();
   loadRecords().then(items => {
-    draft = items.find(item => item.id === draftKey) ?? null;
-    records = items.filter(item => item.id !== draftKey);
-    updateDraftActions();
-    renderList();
+    for (const item of items) {
+      if (typeof item.id === 'number') records.push(item);
+      else if (item.id.startsWith('project:')) projects.set(item.id, item);
+      else if (item.id === draftPrefix || item.id.startsWith(draftPrefix + ':')) drafts.set(item.id, item);
+    }
+    let savedProject = '';
+    try { savedProject = localStorage.getItem('receipt-active-project') ?? ''; } catch {}
+    switchProject(savedProject);
+    activeProjectSelect.disabled = false;
+    get('[data-new-project]').disabled = false;
     get('[data-add]').disabled = false;
   }).catch(() => {
     setMessage(get('[data-status]'), '此浏览器无法读取本机单据储存。');
